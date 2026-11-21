@@ -1064,5 +1064,15 @@ class ForwardInventoryDataSource(DataSource):  # pylint: disable=too-many-instan
 
 jobs = [ForwardInventoryDataSource]
 
+try:  # feature-flagged, off by default
+    from ..datum.flag import datum_export_enabled
+
+    if datum_export_enabled():
+        from ..datum.jobs import DatumExportDataTarget
+
+        jobs.append(DatumExportDataTarget)
+except Exception:  # pragma: no cover - never let an optional feature break the main job
+    pass
+
 if all(hasattr(job, "class_path") for job in jobs):
     register_jobs(*jobs)

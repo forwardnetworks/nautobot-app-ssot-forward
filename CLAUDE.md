@@ -87,6 +87,8 @@ nautobot-server forward_health --profile <name> [--fail-on-warn]   # pre-flight:
 nautobot-server forward_architecture_audit  # registry vs packaged queries/contracts; exit 1 on a failing finding
 nautobot-server shell < scripts/check_hand_made_objects.py   # hand-made objects with empty relations must not break a sync
 nautobot-server shell < scripts/check_override_history.py    # applied delete overrides persist as rows
+nautobot-server datum_export --output FILE [--dry-run]       # offline bundle; needs PLUGINS_CONFIG datum_export_enabled=True (off by default)
+nautobot-server shell < scripts/check_datum_export.py        # real-database proof of the export
 ```
 
 ## Architecture
@@ -128,6 +130,12 @@ database (`nautobot-server shell < scripts/check_managed_ownership.py`, prints `
 
 Key module boundaries beyond those already named:
 
+- `integrations/datum/` is the feature-flagged offline export (flag `datum_export_enabled`, off by
+  default). One code path, `export.export_bundle`, serves the `datum_export` command and the
+  `DatumExportDataTarget` SSoT job (registered only when the flag is on; the dev stack does not load
+  `nautobot_ssot`, so prove the job with a config that lists it in `PLUGINS`). `bundle.py` is the
+  contract shared with the NetBox plugin and is vendored byte for byte there: change it only together.
+  The product is named, never described, in this repo.
 - `registry.py` defines the model slices, their dependency order, identity fields, Nautobot scope,
   and the bundled `.nqe` filename each one reads. Adding a slice starts here.
 - `cloud.py` owns cloud account scope, saved-query diff detection, and hydration for native Nautobot
