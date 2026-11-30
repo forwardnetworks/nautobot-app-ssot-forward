@@ -1,11 +1,13 @@
-<p align="center">
-  <img src="forward_nautobot/static/forward_nautobot/img/forward-field-integration.svg"
-       alt="Forward Field Integration" width="340">
+<p>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/forwardnetworks/nautobot-app-ssot-forward/main/docs/brand/forward-labs.svg">
+    <img src="https://raw.githubusercontent.com/forwardnetworks/nautobot-app-ssot-forward/main/docs/brand/forward-labs-light.svg" alt="Forward Labs" width="260">
+  </picture>
 </p>
 
-# Forward Field Integration
+# Forward Labs Integration for Nautobot
 
-**Forward Field Integration** is a Nautobot 3.1/3.2 app that syncs Forward Networks
+**Forward Labs Integration for Nautobot** is a Nautobot 3.1/3.2 app that syncs Forward Networks
 inventory, IPAM, and cloud data into Nautobot through `nautobot-ssot`.
 
 It uses an SSoT job for run history, dry-run semantics, and support-bundle
