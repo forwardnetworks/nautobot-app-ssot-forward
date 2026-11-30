@@ -1,7 +1,7 @@
 [tool.poetry]
 name = "nautobot-app-ssot-forward"
 version = "0.9.0"
-description = "Forward Field Integration — Forward Networks SSoT app for Nautobot"
+description = "Forward Labs Integration for Nautobot — Forward Networks SSoT app"
 authors = ["Forward Networks"]
 license = "MIT"
 readme = "README.md"
