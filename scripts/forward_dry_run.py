@@ -5,7 +5,7 @@ import argparse
 import json
 from pathlib import Path
 
-from forward_nautobot.integrations.forward.dry_run import run_fixture_dry_run
+from forward_nautobot.composition_root import run_fixture_dry_run
 
 
 def parse_args() -> argparse.Namespace:

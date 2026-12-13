@@ -6,7 +6,7 @@ import json
 
 from django.core.management.base import BaseCommand
 
-from forward_nautobot.models import ForwardDeleteOverride
+from forward_nautobot.composition_root import ForwardDeleteOverride
 
 
 class Command(BaseCommand):

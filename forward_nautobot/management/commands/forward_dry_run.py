@@ -24,7 +24,7 @@ except ModuleNotFoundError:  # pragma: no cover - local compatibility import pat
 
     CommandParser = argparse.ArgumentParser  # type: ignore[assignment]
 
-from ...integrations.forward.dry_run import run_fixture_dry_run
+from ...composition_root import run_fixture_dry_run
 
 
 class Command(BaseCommand):

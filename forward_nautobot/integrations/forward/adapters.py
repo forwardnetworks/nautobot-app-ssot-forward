@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from ipaddress import ip_interface
 from typing import Any
 
@@ -130,7 +129,14 @@ from .diffsync_models import (
     ForwardVLAN,
     ForwardVRF,
 )
-from .registry import CORE_MODEL_MAPPINGS, CORE_MODEL_SLUGS, ForwardModelMapping, get_model_mappings
+from .ports.sync import (
+    CORE_MODEL_MAPPINGS,
+    CORE_MODEL_SLUGS,
+    ForwardLoadedRecord,
+    ForwardModelMapping,
+    ForwardPlannedWrite,
+    get_model_mappings,
+)
 
 
 def _string_value(value: Any, *attrs: str) -> str:
@@ -155,25 +161,6 @@ def _int_value(value: Any) -> int | None:
         return int(value)
     except (TypeError, ValueError):
         return None
-
-
-@dataclass(frozen=True, slots=True)
-class ForwardLoadedRecord:
-    """Raw row loaded from a Forward query contract."""
-
-    model_slug: str
-    record_key: str
-    fields: dict[str, Any]
-
-
-@dataclass(frozen=True, slots=True)
-class ForwardPlannedWrite:
-    """Raw row prepared for a future Nautobot write."""
-
-    model_slug: str
-    record_key: str
-    fields: dict[str, Any]
-    nautobot_scope: str
 
 
 class ForwardSourceAdapter(Adapter):

@@ -1,8 +1,8 @@
 import io
 import json
 
+from forward_nautobot.composition_root import run_fixture_dry_run
 from forward_nautobot.fixture_support import fixture_path
-from forward_nautobot.integrations.forward.dry_run import run_fixture_dry_run
 from forward_nautobot.management.commands.forward_dry_run import Command
 
 

@@ -15,8 +15,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from forward_nautobot import ForwardNautobotConfig
-from forward_nautobot.integrations.forward.support import grade_support_bundle
-from forward_nautobot.models import ForwardPluginConfiguration
+from forward_nautobot.integrations.forward.ports.profile import ForwardPluginConfiguration
+from forward_nautobot.integrations.forward.ports.reporting import grade_support_bundle
 from forward_nautobot.views import _iter_persisted_profile_records, _select_profile_for_bundle
 
 

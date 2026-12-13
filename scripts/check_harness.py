@@ -45,7 +45,7 @@ ROADMAP_REQUIRED_HEADINGS = [
 
 REQUIRED_TEXT = {
     "ARCHITECTURE.md": [
-        "Nautobot 3.1",
+        "Nautobot 3.2/3.3",
         "contract fields unnormalized",
         "Support-bundle capture",
     ],

@@ -20,7 +20,13 @@ import os
 
 from django.core.management.base import BaseCommand
 
-from forward_nautobot.integrations.forward.jobs import _run_ingestion_plan
+from forward_nautobot.composition_root import (
+    ForwardConnectionProfile,
+    default_sync_deps,
+    profile_records,
+)
+from forward_nautobot.integrations.forward.ports.sync import IngestionOptions
+from forward_nautobot.integrations.forward.sync import build_ingestion_request, run_ingestion
 
 
 class Command(BaseCommand):
@@ -43,15 +49,23 @@ class Command(BaseCommand):
         parser.add_argument("--verify-tls", action="store_true")
 
     def handle(self, *args, **opts):
-        _result, plan, _exec = _run_ingestion_plan(
+        data = {
+            "base_url": opts["base_url"],
+            "username": opts["username"],
+            "password": opts["password"],
+            "network_id": str(opts["network"]),
+            "verify_tls": bool(opts["verify_tls"]),
+            "snapshot_id": "latestProcessed",
+            "selected_models": "interfaces",
+        }
+        # The same request and run the SSoT job builds, as a dry run.
+        request = build_ingestion_request(
+            data,
             dryrun=True,
-            base_url=opts["base_url"],
-            username=opts["username"],
-            password=opts["password"],
-            network_id=str(opts["network"]),
-            verify_tls=bool(opts["verify_tls"]),
-            snapshot_id="latestProcessed",
-            selected_models="interfaces",
+            profiles=profile_records(getattr(ForwardConnectionProfile, "objects", None)),
+        )
+        _result, plan, _exec = run_ingestion(
+            request, dryrun=True, options=IngestionOptions(), deps=default_sync_deps()
         )
         recs = plan.source.records.get("interfaces", {})
         svi = f"vlan{opts['vid']}"

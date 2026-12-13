@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from .client import ForwardClient
+from .ports.forward_api import ForwardApi
 from .queries import QUERY_FILENAMES, read_bundled_query_source
 from .registry import DEFAULT_QUERY_DIRECTORY
 
 
-def normalize_query_source(source: str) -> str:
+def _normalize_query_source(source: str) -> str:
     return "\n".join(line.rstrip() for line in str(source or "").strip().splitlines()).strip()
 
 
@@ -40,7 +40,7 @@ def _commit_id(query: dict[str, Any]) -> str:
 
 
 def _query_basis(
-    client: ForwardClient,
+    client: ForwardApi,
     *,
     query_path: str,
     query_entry: dict[str, Any],
@@ -78,7 +78,7 @@ def _nqe_error_reason(exc: Exception, reason: str) -> bool:
 
 
 def _ensure_org_directory(
-    client: ForwardClient,
+    client: ForwardApi,
     directory_path: str,
     *,
     touched_paths: list[str],
@@ -102,7 +102,7 @@ def _ensure_org_directory(
 
 
 def _add_org_query_with_directory_retry(
-    client: ForwardClient,
+    client: ForwardApi,
     *,
     query_path: str,
     source_code: str,
@@ -165,7 +165,7 @@ def _dry_run_summary(result: dict[str, Any], *, snapshot_id: str) -> dict[str, A
 
 
 def _discard_touched_drafts(
-    client: ForwardClient,
+    client: ForwardApi,
     touched_paths: list[str],
 ) -> list[str]:
     cleanup_errors: list[str] = []
@@ -178,7 +178,7 @@ def _discard_touched_drafts(
 
 
 def _stage_planned_changes(
-    client: ForwardClient,
+    client: ForwardApi,
     planned_changes: list[dict[str, Any]],
     *,
     touched_paths: list[str],
@@ -202,7 +202,7 @@ def _stage_planned_changes(
 
 
 def audit_bundled_queries(
-    client: ForwardClient,
+    client: ForwardApi,
     *,
     directory: str = DEFAULT_QUERY_DIRECTORY,
 ) -> dict[str, Any]:
@@ -234,7 +234,7 @@ def audit_bundled_queries(
         source = _committed_source(committed)
         if not source:
             status = "source-unavailable"
-        elif normalize_query_source(source) == normalize_query_source(
+        elif _normalize_query_source(source) == _normalize_query_source(
             read_bundled_query_source(filename)
         ):
             status = "matched"
@@ -257,7 +257,7 @@ def audit_bundled_queries(
 
 
 def publish_bundled_queries(
-    client: ForwardClient,
+    client: ForwardApi,
     *,
     directory: str = DEFAULT_QUERY_DIRECTORY,
     overwrite: bool = False,
@@ -287,7 +287,7 @@ def publish_bundled_queries(
             continue
 
         committed = _query_basis(client, query_path=query_path, query_entry=existing)
-        if normalize_query_source(_committed_source(committed)) == normalize_query_source(source):
+        if _normalize_query_source(_committed_source(committed)) == _normalize_query_source(source):
             publication.append({"filename": filename, "path": query_path, "status": "unchanged"})
             continue
         if not overwrite:

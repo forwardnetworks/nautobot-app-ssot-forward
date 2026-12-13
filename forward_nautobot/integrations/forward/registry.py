@@ -196,10 +196,10 @@ CORE_MODEL_MAPPINGS: tuple[ForwardModelMapping, ...] = (
     ),
 )
 
-CORE_MODEL_LOOKUP: dict[str, ForwardModelMapping] = {
+_CORE_MODEL_LOOKUP: dict[str, ForwardModelMapping] = {
     mapping.slug: mapping for mapping in CORE_MODEL_MAPPINGS
 }
-CORE_MODEL_SLUGS: tuple[str, ...] = tuple(CORE_MODEL_LOOKUP)
+CORE_MODEL_SLUGS: tuple[str, ...] = tuple(_CORE_MODEL_LOOKUP)
 
 
 def get_default_model_mappings() -> tuple[ForwardModelMapping, ...]:
@@ -208,9 +208,9 @@ def get_default_model_mappings() -> tuple[ForwardModelMapping, ...]:
 
 def get_model_mapping(slug: str) -> ForwardModelMapping:
     model_slug = str(slug or "").strip()
-    if model_slug not in CORE_MODEL_LOOKUP:
+    if model_slug not in _CORE_MODEL_LOOKUP:
         raise ForwardConfigurationError(f"Unknown Forward model slice: {model_slug}")
-    return CORE_MODEL_LOOKUP[model_slug]
+    return _CORE_MODEL_LOOKUP[model_slug]
 
 
 def _topologically_ordered_model_mappings(
@@ -221,7 +221,7 @@ def _topologically_ordered_model_mappings(
     selected_names = tuple(
         dict.fromkeys(str(item).strip() for item in selected if str(item).strip())
     )
-    unknown = sorted({name for name in selected_names if name not in CORE_MODEL_LOOKUP})
+    unknown = sorted({name for name in selected_names if name not in _CORE_MODEL_LOOKUP})
     if unknown:
         raise ForwardConfigurationError(f"Unknown Forward model slice(s): {', '.join(unknown)}")
 
@@ -236,7 +236,7 @@ def _topologically_ordered_model_mappings(
         if slug in visiting:
             raise ForwardConfigurationError(f"Forward model dependency cycle detected at `{slug}`.")
         visiting.add(slug)
-        mapping = CORE_MODEL_LOOKUP[slug]
+        mapping = _CORE_MODEL_LOOKUP[slug]
         for dependency in mapping.depends_on:
             if dependency in selected_set:
                 visit(dependency)

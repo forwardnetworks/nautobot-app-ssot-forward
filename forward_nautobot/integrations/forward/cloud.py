@@ -6,9 +6,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from typing import Any
 
-from .client import ForwardClient
 from .exceptions import ForwardClientError
 from .models import ForwardQuerySpec, ForwardSyncReport
+from .ports.forward_api import ForwardApi
 from .queries import read_bundled_query_execution_source
 from .registry import DEFAULT_QUERY_DIRECTORY
 
@@ -17,20 +17,20 @@ CLOUD_QUERY_FILES: dict[str, str] = {
     "cloud_networks": "forward_cloud_networks.nqe",
     "cloud_services": "forward_cloud_services.nqe",
 }
-CLOUD_QUERY_CONTRACT_VERSION = "v2"
+_CLOUD_QUERY_CONTRACT_VERSION = "v2"
 
 
-def cloud_type_token(value: Any) -> str:
+def _cloud_type_token(value: Any) -> str:
     """Normalize a rendered enum without constraining the set of cloud types."""
 
     return str(value or "").strip().rsplit(".", 1)[-1].casefold()
 
 
-def cloud_account_key(row: dict[str, Any]) -> tuple[str, str]:
+def _cloud_account_key(row: dict[str, Any]) -> tuple[str, str]:
     """Return the provider-qualified source account identity for a cloud row."""
 
     return (
-        cloud_type_token(row.get("cloud_type")),
+        _cloud_type_token(row.get("cloud_type")),
         str(row.get("account_id") or "").strip(),
     )
 
@@ -53,7 +53,7 @@ class ForwardCloudScope:
         cloud_types: tuple[str, ...] = (),
         cloud_account_ids: tuple[str, ...] = (),
     ) -> ForwardCloudScope:
-        allowed_types = {cloud_type_token(value) for value in cloud_types if str(value).strip()}
+        allowed_types = {_cloud_type_token(value) for value in cloud_types if str(value).strip()}
         allowed_ids = {str(value).strip() for value in cloud_account_ids if str(value).strip()}
         selected: set[tuple[str, str]] = set()
         for row in rows:
@@ -64,13 +64,13 @@ class ForwardCloudScope:
                 continue
             if allowed_ids and account_id not in allowed_ids:
                 continue
-            if allowed_types and cloud_type_token(row.get("cloud_type")) not in allowed_types:
+            if allowed_types and _cloud_type_token(row.get("cloud_type")) not in allowed_types:
                 continue
-            selected.add(cloud_account_key(row))
+            selected.add(_cloud_account_key(row))
         return cls(account_keys=frozenset(selected))
 
     def includes_row(self, row: dict[str, Any]) -> bool:
-        return cloud_account_key(row) in self.account_keys
+        return _cloud_account_key(row) in self.account_keys
 
 
 @dataclass(slots=True)
@@ -120,7 +120,7 @@ class ForwardCloudIngestionPlanner:
     Inline fallback is already a full async result and cannot use NQE diffs.
     """
 
-    def __init__(self, client: ForwardClient):
+    def __init__(self, client: ForwardApi):
         self.client = client
 
     def _resolve(self, slug: str, query_file: str) -> _ResolvedCloudQuery:
@@ -349,7 +349,7 @@ class ForwardCloudIngestionPlanner:
                     baseline_snapshot_id=baseline_snapshot_id,
                     query_mode=mode,
                     query_reference=query.query_file,
-                    query_contract_version=CLOUD_QUERY_CONTRACT_VERSION,
+                    query_contract_version=_CLOUD_QUERY_CONTRACT_VERSION,
                     row_count=len(detection_rows[slug]),
                     rows=tuple(detection_rows[slug]),
                     snapshot_metrics=dict(snapshot_metrics or {}),

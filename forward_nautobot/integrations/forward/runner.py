@@ -2,9 +2,9 @@
 
 from dataclasses import dataclass, replace
 
-from .client import ForwardClient
 from .exceptions import ForwardConfigurationError
 from .models import ForwardSnapshotInfo, ForwardSyncReport, ForwardSyncSpec
+from .ports.forward_api import ForwardApi
 from .registry import get_model_mappings
 
 
@@ -12,7 +12,7 @@ from .registry import get_model_mappings
 class ForwardSyncRunner:
     """Turn a sync spec into a report and, later, Nautobot writes."""
 
-    client: ForwardClient
+    client: ForwardApi
 
     def _run(self, spec: ForwardSyncSpec, *, mode: str) -> ForwardSyncReport:
         connection = spec.connection

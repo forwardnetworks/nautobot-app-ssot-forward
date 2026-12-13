@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 `nautobot-app-ssot-forward` (package `forward_nautobot`, distribution `nautobot-app-ssot-forward`)
-is a Nautobot 3.1/3.2 app that syncs Forward Networks inventory, IPAM, and cloud data into Nautobot
+is a Nautobot 3.2/3.3 app that syncs Forward Networks inventory, IPAM, and cloud data into Nautobot
 through the `nautobot-ssot` framework. Read `ARCHITECTURE.md` before changing code; `AGENTS.md`
 holds the repo's own agent rules and `docs/00_Project_Knowledge/validation-matrix.md` maps a change
 type to the smallest gate that proves it.
@@ -33,7 +33,7 @@ Tests that need a real database (contrib sync, REST API, crypto) skip without a 
 Run those in the container stack:
 
 ```bash
-export NAUTOBOT_VERSION=3.2.9   # or 3.1.8; both are supported lines
+export NAUTOBOT_VERSION=3.3.0   # or 3.2.11; both are supported lines
 docker compose -p fwdnautobot -f development/docker-compose.yml up -d --build
 docker compose -p fwdnautobot -f development/docker-compose.yml \
   exec -T nautobot python -m pytest tests/ -q -p no:django
@@ -87,6 +87,8 @@ nautobot-server forward_health --profile <name> [--fail-on-warn]   # pre-flight:
 nautobot-server forward_architecture_audit  # registry vs packaged queries/contracts; exit 1 on a failing finding
 nautobot-server shell < scripts/check_hand_made_objects.py   # hand-made objects with empty relations must not break a sync
 nautobot-server shell < scripts/check_override_history.py    # applied delete overrides persist as rows
+nautobot-server datum_export --output FILE [--dry-run]       # offline bundle; needs PLUGINS_CONFIG datum_export_enabled=True (off by default)
+nautobot-server shell < scripts/check_datum_export.py        # real-database proof of the export
 ```
 
 ## Architecture
@@ -100,7 +102,8 @@ Nautobot writes. Its class path is asserted by the release gate and must stay
 Flow through a run:
 
 ```
-ForwardInventoryDataSource
+ForwardInventoryDataSource (jobs.py: parses inputs, reads profiles, builds SyncDeps)
+  -> run_ingestion (sync.py, the use case)
   -> ForwardIngestionPlanner (planner.py)
      -> ForwardClient (client.py)          adapts forward-sdk; transport is the SDK's
      -> ForwardSourceAdapter (adapters.py) raw source rows
@@ -128,6 +131,19 @@ database (`nautobot-server shell < scripts/check_managed_ownership.py`, prints `
 
 Key module boundaries beyond those already named:
 
+- **Ports and adapters** (ARCHITECTURE.md). Domain modules are pure. Use cases take ports
+  (`integrations/forward/ports/`, `integrations/datum/ports.py`), never adapter classes.
+  `forward_nautobot/composition_root.py` is the only module that builds adapters, and only
+  primary adapters (jobs, views, API, commands) import it; `tests/test_architecture_rules.py`
+  enforces that and lists the primary adapters. Names tests patch (`jobs.ForwardClient`,
+  `views.ForwardConnectionProfile`, ...) stay bound in those modules from the composition root,
+  and `jobs._sync_deps()` reads them at call time.
+- `integrations/datum/` is the feature-flagged offline export (flag `datum_export_enabled`, off by
+  default). One code path, `export.export_bundle`, serves the `datum_export` command and the
+  `DatumExportDataTarget` SSoT job, wired by `composition_root.export_datum_bundle` (registered only when the flag is on; the dev stack does not load
+  `nautobot_ssot`, so prove the job with a config that lists it in `PLUGINS`). `bundle.py` is the
+  contract shared with the NetBox plugin and is vendored byte for byte there: change it only together.
+  The product is named, never described, in this repo.
 - `registry.py` defines the model slices, their dependency order, identity fields, Nautobot scope,
   and the bundled `.nqe` filename each one reads. Adding a slice starts here.
 - `cloud.py` owns cloud account scope, saved-query diff detection, and hydration for native Nautobot

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from dataclasses import replace
 from html import escape
 
 try:
@@ -29,47 +28,28 @@ except ModuleNotFoundError:  # pragma: no cover - local compatibility import pat
             return _view
 
 
-from .fixture_support import fixture_coverage
+from .composition_root import (
+    ForwardConnectionProfile,
+    fixture_coverage,
+    profile_records,
+    save_profile_record,
+)
 from .forms import (
     DELETE_POLICY_CHOICES,
     FORWARD_PROFILE_FORM_FIELDS,
     SYNC_MODE_CHOICES,
     ForwardConnectionProfileForm,
 )
-from .integrations.forward.registry import CORE_MODEL_MAPPINGS
-from .models import (
+from .integrations.forward.ports.profile import (
     WRITE_DEFAULT_FIELD_NAMES,
-    ForwardConnectionProfile,
     ForwardConnectionProfileRecord,
     ForwardPluginConfiguration,
 )
+from .integrations.forward.ports.sync import CORE_MODEL_MAPPINGS
 
 
 def _iter_persisted_profile_records() -> tuple[ForwardConnectionProfileRecord, ...]:
-    manager = getattr(ForwardConnectionProfile, "objects", None)
-    if manager is None:
-        return ()
-    if hasattr(manager, "all"):
-        try:
-            records = list(manager.all())
-        except Exception:  # pragma: no cover - defensive
-            return ()
-        return tuple(
-            record.to_record() if hasattr(record, "to_record") else record for record in records
-        )
-    return ()
-
-
-def _iter_profile_records(manager) -> tuple[ForwardConnectionProfileRecord, ...]:
-    if manager is None or not hasattr(manager, "all"):
-        return ()
-    try:
-        records = list(manager.all())
-    except Exception:  # pragma: no cover - defensive
-        return ()
-    return tuple(
-        record.to_record() if hasattr(record, "to_record") else record for record in records
-    )
+    return profile_records(getattr(ForwardConnectionProfile, "objects", None))
 
 
 def _render_profile_editor(
@@ -161,46 +141,9 @@ def _save_profile_record(
     *,
     manager=None,
 ) -> ForwardConnectionProfileRecord | None:
-    manager = manager or getattr(ForwardConnectionProfile, "objects", None)
-    if manager is None:
-        return None
-    existing = None
-    if hasattr(manager, "get"):
-        try:
-            existing = manager.get(name=record.name)
-        except Exception:  # pragma: no cover - defensive
-            existing = None
-    if existing is not None and not record.password:
-        record = replace(record, password=str(getattr(existing, "password", "") or ""))
-    data = record.as_dict()
-    data["enabled_models"] = list(record.enabled_models)
-    defaults = {key: value for key, value in data.items() if key != "name"}
-    if hasattr(manager, "update_or_create"):
-        obj, _created = manager.update_or_create(name=record.name, defaults=defaults)
-    elif existing is not None:
-        obj = existing
-        for key, value in defaults.items():
-            setattr(obj, key, value)
-        if hasattr(obj, "save"):
-            obj.save()
-    elif hasattr(manager, "create"):
-        obj = manager.create(name=record.name, **defaults)
-    else:  # pragma: no cover - defensive
-        return None
-
-    if record.is_default and hasattr(manager, "all"):
-        try:
-            for other in manager.all():
-                if getattr(other, "name", None) == record.name:
-                    continue
-                if getattr(other, "is_default", False):
-                    other.is_default = False
-                    if hasattr(other, "save"):
-                        other.save(update_fields=["is_default"])
-        except Exception:  # pragma: no cover - defensive
-            pass
-
-    return obj.to_record() if hasattr(obj, "to_record") else record
+    return save_profile_record(
+        record, manager=manager or getattr(ForwardConnectionProfile, "objects", None)
+    )
 
 
 def _render_status_lines(summary: dict[str, object]) -> str:
@@ -556,7 +499,7 @@ def _render_dashboard_body(
         "</div>",
     ]
     return (
-        '<p class="subtle">An operational view of the Forward SSoT integration in Nautobot 3.1/3.2.</p>'
+        '<p class="subtle">An operational view of the Forward SSoT integration in Nautobot 3.2/3.3.</p>'
         + "".join(sections)
     )
 

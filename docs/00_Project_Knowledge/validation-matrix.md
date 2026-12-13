@@ -32,7 +32,7 @@ The local release gate runs the complete required validation set:
 - wheel-content check
 - Twine metadata check
 - source-absent installation of the exact wheel into separate disposable PostgreSQL/Redis stacks
-  for Nautobot 3.1.8 and 3.2.9, including authenticated HTML/API route probes
+  for Nautobot 3.2.11 and 3.3.0, including authenticated HTML/API route probes
 
 The non-live pytest gate runs with `FORWARD_STRICT_NO_SKIPS=1`; any skipped
 non-integration test fails the release gate.

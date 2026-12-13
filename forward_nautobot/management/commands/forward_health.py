@@ -7,13 +7,12 @@ import os
 
 from django.core.management.base import CommandError
 
-from forward_nautobot.integrations.forward.client import ForwardClient
+from forward_nautobot.composition_root import ForwardClient, ForwardConnectionProfile
 from forward_nautobot.integrations.forward.health import run_health_check
-from forward_nautobot.integrations.forward.registry import DEFAULT_QUERY_DIRECTORY
+from forward_nautobot.integrations.forward.ports.forward_api import DEFAULT_QUERY_DIRECTORY
 from forward_nautobot.management.commands.forward_publish_queries import (
     Command as PublishCommand,
 )
-from forward_nautobot.models import ForwardConnectionProfile
 
 
 class Command(PublishCommand):

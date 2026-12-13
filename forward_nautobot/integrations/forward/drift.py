@@ -19,9 +19,9 @@ from typing import Any
 
 #: When at least this share of the objects Nautobot already holds for a slice would
 #: change, the cause is more likely a Forward-side rename than real drift.
-LARGE_UPDATE_SHARE = 0.5
+_LARGE_UPDATE_SHARE = 0.5
 #: Fields named per slice in an explanation.
-TOP_FIELDS = 3
+_TOP_FIELDS = 3
 
 
 def _int(value: Any) -> int:
@@ -58,13 +58,13 @@ def explain_drift(
         if create:
             parts.append(f"{create} object(s) exist in Forward but not in Nautobot")
         if update:
-            fields = list((changed_by_slice.get(slug) or {}).items())[:TOP_FIELDS]
+            fields = list((changed_by_slice.get(slug) or {}).items())[:_TOP_FIELDS]
             named = ", ".join(f"{name} ({count})" for name, count in fields)
             parts.append(
                 f"{update} object(s) differ" + (f"; most-changed fields: {named}" if named else "")
             )
             existing = update + unchanged
-            if existing and update / existing >= LARGE_UPDATE_SHARE:
+            if existing and update / existing >= _LARGE_UPDATE_SHARE:
                 parts.append(
                     "a large share of existing objects changed, which usually means a "
                     "naming or normalization change in Forward rather than real drift"

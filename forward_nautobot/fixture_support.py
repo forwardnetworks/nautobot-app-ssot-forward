@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 from importlib.resources import files
+from pathlib import Path
 from typing import Any
 
-from .integrations.forward.registry import CORE_MODEL_MAPPINGS, CORE_MODEL_SLUGS
+from .integrations.forward.ports.sync import CORE_MODEL_MAPPINGS, CORE_MODEL_SLUGS
 from .models import ForwardConnectionProfile, ForwardConnectionProfileRecord
 
 PROFILE_NAME = "replay"
@@ -120,3 +121,20 @@ def seed_profile(manager=None) -> ForwardConnectionProfileRecord | None:
             pass
 
     return obj.to_record() if hasattr(obj, "to_record") else profile
+
+
+def load_fixture_payload(path: str | Path) -> dict[str, list[dict[str, Any]]]:
+    fixture_path = Path(path)
+    payload = json.loads(fixture_path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("Fixture payload must be a JSON object.")
+    rows_by_model: dict[str, list[dict[str, Any]]] = {}
+    for model_name, rows in payload.items():
+        if not isinstance(rows, list):
+            continue
+        cleaned_rows: list[dict[str, Any]] = []
+        for row in rows:
+            if isinstance(row, dict):
+                cleaned_rows.append(dict(row))
+        rows_by_model[str(model_name)] = cleaned_rows
+    return rows_by_model
