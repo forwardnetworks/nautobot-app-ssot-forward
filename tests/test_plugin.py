@@ -240,7 +240,7 @@ def test_run_ingestion_plan_persists_failure_on_hard_error(monkeypatch):
             return [SimpleNamespace(to_record=lambda: stored_profile)]
 
     class _BoomPlanner:
-        def __init__(self, client):
+        def __init__(self, client, **_adapters):
             pass
 
         def run(self, request):
@@ -733,7 +733,7 @@ def test_failure_is_still_recorded_when_building_the_sdk_client_is_what_failed(m
             raise ForwardConfigurationError("cannot build the SDK client")
 
     class _BoomPlanner:
-        def __init__(self, client):
+        def __init__(self, client, **_adapters):
             pass
 
         def run(self, request):

@@ -30,14 +30,14 @@ from collections.abc import Mapping
 from typing import Annotated, Any
 
 from . import managed
-from .delete_policy import (
+from .ports.sync import (
+    CORE_MODEL_MAPPINGS,
     DeleteControls,
     allowed_models,
     build_delete_audit,
     evaluate_adapter_deletes,
+    normalize_location_key,
 )
-from .normalize import normalize_location_key
-from .registry import CORE_MODEL_MAPPINGS
 
 
 def _now_iso() -> str:
@@ -1764,9 +1764,11 @@ def _cloud_query_rows(client, network_id, snapshot_id, query_file, *, parameters
     Auxiliary slices are not diff-backed, but an unpublished optional query must
     not prevent the rest of the plugin from running.
     """
-    from .exceptions import ForwardClientError
-    from .models import ForwardQuerySpec
-    from .queries import read_bundled_query_execution_source
+    from .ports.sync import (
+        ForwardClientError,
+        ForwardQuerySpec,
+        read_bundled_query_execution_source,
+    )
 
     # fetch_all so large tenants are not silently truncated to one page; the
     # error propagates (a real API/permission failure must not look like

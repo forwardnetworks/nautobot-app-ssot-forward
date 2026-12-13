@@ -21,7 +21,7 @@ except ModuleNotFoundError:  # pragma: no cover - local compatibility import pat
             self.stdout = _Stdout()
 
 
-from ...fixture_support import fixture_path, fixture_payload, seed_profile
+from ...composition_root import fixture_path, fixture_payload, seed_profile
 
 
 class Command(BaseCommand):

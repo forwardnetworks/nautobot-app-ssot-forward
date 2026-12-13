@@ -17,8 +17,13 @@ import httpx
 from forward_sdk import ForwardClient as SdkForwardClient
 from forward_sdk import QueryRef
 
-from .exceptions import ForwardClientError, ForwardConfigurationError
-from .models import LATEST_PROCESSED_SNAPSHOT, ForwardConnectionSettings, ForwardQuerySpec
+from .ports.forward_api import (
+    LATEST_PROCESSED_SNAPSHOT,
+    ForwardClientError,
+    ForwardConfigurationError,
+    ForwardConnectionSettings,
+    ForwardQuerySpec,
+)
 
 #: Extra submissions the SDK may make when an NQE execution ends in SYSTEM_ERROR.
 NQE_OUTCOME_RETRIES = 2

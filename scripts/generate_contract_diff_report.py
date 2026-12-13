@@ -6,6 +6,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from subprocess import run
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
@@ -13,9 +14,25 @@ if str(REPO_ROOT) not in sys.path:
 
 from forward_nautobot.integrations.forward.contract_diff import (
     diff_contract_snapshots,
-    snapshot_contracts_from_git_ref,
+    snapshot_contracts_from_text,
     snapshot_current_contracts,
 )
+from forward_nautobot.integrations.forward.queries import QUERY_FILENAMES  # noqa: E402
+
+
+def snapshot_contracts_from_git_ref(ref: str, repo_root: Path):
+    """The bundled query contracts as they were at a git ref (git runs here, not in the plugin)."""
+    query_texts: dict[str, str] = {}
+    for filename in QUERY_FILENAMES:
+        relative_path = f"forward_nautobot/integrations/forward/queries/{filename}"
+        result = run(
+            ["git", "-C", str(repo_root), "show", f"{ref}:{relative_path}"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        query_texts[filename] = result.stdout if result.returncode == 0 else ""
+    return snapshot_contracts_from_text(source=ref, query_texts=query_texts)
 
 
 def main(argv: list[str] | None = None) -> int:

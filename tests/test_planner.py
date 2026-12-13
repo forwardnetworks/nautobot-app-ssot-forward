@@ -8,6 +8,7 @@ from forward_nautobot.models import (
 )
 
 try:
+    from forward_nautobot.composition_root import sync_adapters
     from forward_nautobot.integrations.forward.adapters import NautobotTargetAdapter
     from forward_nautobot.integrations.forward.client import ForwardClient
     from forward_nautobot.integrations.forward.planner import (
@@ -97,7 +98,7 @@ def test_cloud_only_planner_skips_all_network_queries(monkeypatch):
         ),
         transport=_mock_transport(),
     )
-    plan = ForwardIngestionPlanner(client).run(
+    plan = ForwardIngestionPlanner(client, adapters=sync_adapters()).run(
         ForwardIngestionRequest(
             connection=client.settings,
             sync_mode="cloud",
@@ -123,7 +124,7 @@ def test_planner_syncs_rows_with_diffsync():
         ),
         transport=_mock_transport(),
     )
-    planner = ForwardIngestionPlanner(client)
+    planner = ForwardIngestionPlanner(client, adapters=sync_adapters())
     plan = planner.run(
         ForwardIngestionRequest(
             connection=ForwardConnectionSettings(
@@ -178,7 +179,7 @@ def test_planner_loads_existing_target_state_before_diff(monkeypatch):
         ),
         transport=_mock_transport(),
     )
-    planner = ForwardIngestionPlanner(client)
+    planner = ForwardIngestionPlanner(client, adapters=sync_adapters())
     rows = [
         {
             "name": "SITE-ALPHA",
@@ -221,7 +222,7 @@ def test_planner_uses_diff_rows_for_query_id_backed_slices(monkeypatch):
         ),
         transport=_mock_transport(),
     )
-    planner = ForwardIngestionPlanner(client)
+    planner = ForwardIngestionPlanner(client, adapters=sync_adapters())
 
     diff_rows = [
         {
@@ -310,7 +311,7 @@ def test_planner_suppresses_diff_deletes_for_incomplete_snapshot(monkeypatch):
         ),
         transport=_mock_transport(),
     )
-    planner = ForwardIngestionPlanner(client)
+    planner = ForwardIngestionPlanner(client, adapters=sync_adapters())
     snapshot_metrics = {
         "snapshotState": "processed",
         "numCollectionFailureDevices": 1,
@@ -400,7 +401,7 @@ def test_planner_uses_unparameterized_saved_queries_for_dependent_slices(monkeyp
         ),
         transport=_mock_transport(),
     )
-    planner = ForwardIngestionPlanner(client)
+    planner = ForwardIngestionPlanner(client, adapters=sync_adapters())
     calls: list[tuple[str, dict[str, object]]] = []
 
     def _resolve_query_spec(self, query_spec):
@@ -490,7 +491,7 @@ def test_planner_uses_unparameterized_saved_queries_for_core_dependencies(monkey
         ),
         transport=_mock_transport(),
     )
-    planner = ForwardIngestionPlanner(client)
+    planner = ForwardIngestionPlanner(client, adapters=sync_adapters())
     calls: list[tuple[str, dict[str, object]]] = []
 
     def _resolve_query_spec(self, query_spec):
@@ -632,7 +633,7 @@ def test_planner_reuses_loaded_target_state_for_each_slice(monkeypatch):
         ),
         transport=_mock_transport(),
     )
-    planner = ForwardIngestionPlanner(client)
+    planner = ForwardIngestionPlanner(client, adapters=sync_adapters())
     plan = planner.run(
         ForwardIngestionRequest(
             connection=ForwardConnectionSettings(
@@ -683,7 +684,7 @@ def test_planner_skips_nqe_when_snapshot_unchanged(monkeypatch):
         ),
         transport=_mock_transport(),
     )
-    planner = ForwardIngestionPlanner(client)
+    planner = ForwardIngestionPlanner(client, adapters=sync_adapters())
     plan = planner.run(
         ForwardIngestionRequest(
             connection=ForwardConnectionSettings(
@@ -744,7 +745,7 @@ def test_planner_omits_sort_keys_for_saved_query_compatibility(monkeypatch):
             network_id="net-1",
         )
     )
-    planner = ForwardIngestionPlanner(client)
+    planner = ForwardIngestionPlanner(client, adapters=sync_adapters())
     plan = planner.run(
         ForwardIngestionRequest(
             connection=ForwardConnectionSettings(
@@ -798,7 +799,7 @@ def test_planner_diff_error_is_attributed_without_full_query_fallback(monkeypatc
             network_id="net-1",
         )
     )
-    planner = ForwardIngestionPlanner(client)
+    planner = ForwardIngestionPlanner(client, adapters=sync_adapters())
     with pytest.raises(ForwardClientError, match="slice 'locations'.*diff-unavailable"):
         planner.run(
             ForwardIngestionRequest(
@@ -928,7 +929,7 @@ def test_planner_filter_change_forces_async_full_query_even_on_same_snapshot(mon
         ),
         transport=_mock_transport(),
     )
-    plan = ForwardIngestionPlanner(client).run(
+    plan = ForwardIngestionPlanner(client, adapters=sync_adapters()).run(
         ForwardIngestionRequest(
             connection=client.settings,
             model_names=("devices",),
@@ -1004,7 +1005,7 @@ def test_planner_suppresses_filtered_diff_deletes(monkeypatch):
         ),
         transport=_mock_transport(),
     )
-    plan = ForwardIngestionPlanner(client).run(
+    plan = ForwardIngestionPlanner(client, adapters=sync_adapters()).run(
         ForwardIngestionRequest(
             connection=client.settings,
             model_names=("devices",),
@@ -1071,7 +1072,7 @@ def test_planner_falls_back_to_bundled_inline_async_when_query_is_unpublished(mo
         ),
         transport=_mock_transport(),
     )
-    plan = ForwardIngestionPlanner(client).run(
+    plan = ForwardIngestionPlanner(client, adapters=sync_adapters()).run(
         ForwardIngestionRequest(
             connection=client.settings,
             model_names=("locations",),

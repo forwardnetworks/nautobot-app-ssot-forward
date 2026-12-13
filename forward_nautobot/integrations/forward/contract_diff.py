@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
-from subprocess import run
 from typing import Any
 
 from .queries import (
@@ -77,27 +75,12 @@ def snapshot_contracts_from_text(source: str, query_texts: dict[str, str]) -> Co
     contracts: dict[str, dict[str, Any]] = {}
     for filename in QUERY_FILENAMES:
         contents = query_texts.get(filename, "")
-        field_sets = get_query_contract_field_sets_from_text(contents)
+        field_sets = _get_query_contract_field_sets_from_text(contents)
         contracts[filename] = {
             "contract_version": _extract_contract_version(contents),
             "fields": tuple(field_sets[0]) if field_sets else (),
         }
     return ContractSnapshot(source=source, contracts=contracts)
-
-
-def snapshot_contracts_from_git_ref(ref: str, repo_root: Path | None = None) -> ContractSnapshot:
-    repo_root = repo_root or Path(__file__).resolve().parents[3]
-    query_texts: dict[str, str] = {}
-    for filename in QUERY_FILENAMES:
-        relative_path = f"forward_nautobot/integrations/forward/queries/{filename}"
-        result = run(
-            ["git", "-C", str(repo_root), "show", f"{ref}:{relative_path}"],
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        query_texts[filename] = result.stdout if result.returncode == 0 else ""
-    return snapshot_contracts_from_text(source=ref, query_texts=query_texts)
 
 
 def diff_contract_snapshots(
@@ -132,7 +115,7 @@ def _extract_contract_version(query_text: str) -> str:
     return ""
 
 
-def get_query_contract_field_sets_from_text(query_text: str) -> tuple[tuple[str, ...], ...]:
+def _get_query_contract_field_sets_from_text(query_text: str) -> tuple[tuple[str, ...], ...]:
     field_sets: list[tuple[str, ...]] = []
     inside_select = False
     current_fields: list[str] = []

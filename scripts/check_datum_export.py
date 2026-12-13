@@ -10,8 +10,8 @@ from django.contrib.contenttypes.models import ContentType
 from nautobot.dcim.models import Device, DeviceType, Location, LocationType, Manufacturer
 from nautobot.extras.models import Role, Status
 
+from forward_nautobot.composition_root import export_datum_bundle as export_bundle
 from forward_nautobot.integrations.datum.bundle import read_bundle
-from forward_nautobot.integrations.datum.export import export_bundle
 
 ct_dev = ContentType.objects.get_for_model(Device)
 ct_loc = ContentType.objects.get_for_model(Location)

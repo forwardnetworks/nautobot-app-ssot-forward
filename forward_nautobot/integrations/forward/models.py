@@ -153,3 +153,22 @@ class ForwardSyncReport:
         return (
             f"{self.mode} {self.row_count} row(s) from {self.query_reference} on {self.snapshot_id}"
         )
+
+
+@dataclass(frozen=True, slots=True)
+class ForwardLoadedRecord:
+    """Raw row loaded from a Forward query contract."""
+
+    model_slug: str
+    record_key: str
+    fields: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class ForwardPlannedWrite:
+    """Raw row prepared for a future Nautobot write."""
+
+    model_slug: str
+    record_key: str
+    fields: dict[str, Any]
+    nautobot_scope: str

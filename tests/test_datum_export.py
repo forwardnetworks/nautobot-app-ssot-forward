@@ -8,22 +8,22 @@ import pytest
 
 pytest.importorskip("diffsync")
 
-from forward_nautobot.integrations.datum import flag
-from forward_nautobot.integrations.datum.adapters import (
+from forward_nautobot.composition_root import export_datum_bundle as export_bundle  # noqa: E402
+from forward_nautobot.integrations.datum import flag  # noqa: E402
+from forward_nautobot.integrations.datum.adapters import (  # noqa: E402
     BundleTarget,
     DatumDevice,
     DatumInterface,
     DatumLocation,
     _ExportAdapter,
 )
-from forward_nautobot.integrations.datum.bundle import (
+from forward_nautobot.integrations.datum.bundle import (  # noqa: E402
     BundleError,
     build_bundle,
     read_bundle,
     validate_bundle,
     write_bundle,
 )
-from forward_nautobot.integrations.datum.export import export_bundle
 
 
 class FakeSource(_ExportAdapter):

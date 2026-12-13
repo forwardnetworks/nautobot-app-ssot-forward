@@ -5,6 +5,7 @@ import os
 import httpx
 import pytest
 
+from forward_nautobot.composition_root import sync_adapters
 from forward_nautobot.integrations.forward.adapters import (
     ForwardSourceAdapter,
     NautobotTargetAdapter,
@@ -257,7 +258,7 @@ def test_live_device_manufacturer_filter_limits_sync_rows():
     rendered_manufacturer = str(unfiltered[0].get("vendor") or "").strip()
     manufacturer_enum = rendered_manufacturer.rsplit(".", 1)[-1]
 
-    plan = ForwardIngestionPlanner(ForwardClient(settings)).run(
+    plan = ForwardIngestionPlanner(ForwardClient(settings), adapters=sync_adapters()).run(
         ForwardIngestionRequest(
             connection=settings,
             model_names=("devices",),
@@ -297,7 +298,7 @@ def test_live_device_type_filter_limits_sync_rows():
         if str(row.get("device_type") or "").endswith(device_type_enum)
     }
 
-    plan = ForwardIngestionPlanner(ForwardClient(settings)).run(
+    plan = ForwardIngestionPlanner(ForwardClient(settings), adapters=sync_adapters()).run(
         ForwardIngestionRequest(
             connection=settings,
             model_names=("devices",),
@@ -605,7 +606,7 @@ def test_live_combined_ingestion_plan_contract():
         _require_live_query_path(settings, mapping.forward_query_path)
 
     client = ForwardClient(settings)
-    planner = ForwardIngestionPlanner(client)
+    planner = ForwardIngestionPlanner(client, adapters=sync_adapters())
     plan = planner.run(
         ForwardIngestionRequest(
             connection=settings,
@@ -661,7 +662,7 @@ def test_live_subset_ingestion_plan_contract():
         _require_live_query_path(settings, mapping.forward_query_path)
 
     client = ForwardClient(settings)
-    planner = ForwardIngestionPlanner(client)
+    planner = ForwardIngestionPlanner(client, adapters=sync_adapters())
     plan = planner.run(
         ForwardIngestionRequest(
             connection=settings,

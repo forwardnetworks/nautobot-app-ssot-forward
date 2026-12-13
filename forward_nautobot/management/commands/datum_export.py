@@ -6,8 +6,9 @@ import json
 
 from django.core.management.base import BaseCommand, CommandError
 
-from forward_nautobot.integrations.datum.export import export_bundle
-from forward_nautobot.integrations.datum.flag import SETTING, datum_export_enabled
+from forward_nautobot.composition_root import DATUM_EXPORT_SETTING as SETTING
+from forward_nautobot.composition_root import datum_export_enabled
+from forward_nautobot.composition_root import export_datum_bundle as export_bundle
 
 
 class Command(BaseCommand):

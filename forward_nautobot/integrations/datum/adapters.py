@@ -12,7 +12,7 @@ from collections import Counter
 from diffsync import Adapter, DiffSyncModel
 from diffsync.exceptions import ObjectAlreadyExists
 
-from .bundle import KINDS, build_bundle, read_bundle
+from .bundle import KINDS, build_bundle, read_bundle, write_bundle
 
 
 class DatumLocation(DiffSyncModel):
@@ -196,6 +196,9 @@ class BundleTarget(_ExportAdapter):
         for kind, rows in read_bundle(self.path)["records"].items():
             for row in rows:
                 self.add(MODELS[kind](**row))
+
+    def write(self, path: str) -> None:
+        write_bundle(path, self.to_bundle())
 
     def to_bundle(self) -> dict:
         records = {

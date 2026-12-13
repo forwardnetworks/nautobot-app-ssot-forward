@@ -30,7 +30,7 @@ _RANK = {"pass": 0, "warn": 1, "fail": 2}
 _PROCESSED = "processed"
 #: A drop in successfully collected devices at or above this fraction, against the
 #: previous snapshot, is flagged even when Forward reports no failures.
-DEVICE_LOSS_WARN_FRACTION = 0.10
+_DEVICE_LOSS_WARN_FRACTION = 0.10
 
 
 def _check(name: str, status: str, detail: str, action: str = "") -> dict[str, str]:
@@ -199,7 +199,7 @@ def _collection_check(
         except Exception:  # noqa: BLE001 - trend is advisory; absence is not a finding
             previous = None
         lost = (previous or 0) - successful
-        if previous and lost > 0 and lost / previous >= DEVICE_LOSS_WARN_FRACTION:
+        if previous and lost > 0 and lost / previous >= _DEVICE_LOSS_WARN_FRACTION:
             problems.append(
                 f"{lost} fewer devices collected than the previous snapshot ({previous} to {successful})"
             )

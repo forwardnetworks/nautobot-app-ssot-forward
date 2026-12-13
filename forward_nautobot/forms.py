@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .models import SYNC_MODES, WRITE_DEFAULT_FIELD_NAMES
+from .integrations.forward.ports.profile import SYNC_MODES, WRITE_DEFAULT_FIELD_NAMES
 
 FORWARD_PROFILE_FORM_FIELDS: tuple[str, ...] = (
     "name",

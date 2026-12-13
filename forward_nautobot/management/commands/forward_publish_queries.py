@@ -7,14 +7,15 @@ import os
 
 from django.core.management.base import BaseCommand, CommandError
 
-from forward_nautobot.integrations.forward.client import ForwardClient
-from forward_nautobot.integrations.forward.models import ForwardConnectionSettings
+from forward_nautobot.composition_root import ForwardClient, ForwardConnectionProfile
+from forward_nautobot.integrations.forward.ports.forward_api import (
+    DEFAULT_QUERY_DIRECTORY,
+    ForwardConnectionSettings,
+)
 from forward_nautobot.integrations.forward.query_publishing import (
     audit_bundled_queries,
     publish_bundled_queries,
 )
-from forward_nautobot.integrations.forward.registry import DEFAULT_QUERY_DIRECTORY
-from forward_nautobot.models import ForwardConnectionProfile
 
 
 class Command(BaseCommand):

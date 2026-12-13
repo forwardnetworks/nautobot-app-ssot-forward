@@ -7,11 +7,11 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from typing import Any
 
-from ...models import ForwardConnectionProfileRecord, build_sync_scope_fingerprint
-from .adapters import ForwardSourceAdapter, NautobotTargetAdapter
-from .client import ForwardClient
 from .exceptions import ForwardClientError, ForwardConfigurationError
 from .models import ForwardConnectionSettings, ForwardQuerySpec, ForwardSyncReport
+from .ports.forward_api import ForwardApi
+from .ports.sync import SourceStore, SyncAdapters, TargetStore
+from .profile import ForwardConnectionProfileRecord, build_sync_scope_fingerprint
 from .queries import read_bundled_query_execution_source
 from .registry import ForwardModelMapping, get_model_mapping, get_model_mappings
 from .write_contract import ForwardWriteContractAdvisor
@@ -113,8 +113,8 @@ class ForwardDeviceScope:
 class ForwardIngestionPlan:
     """Raw ingestion plan for the selected Forward model slices."""
 
-    source: ForwardSourceAdapter
-    target: NautobotTargetAdapter
+    source: SourceStore
+    target: TargetStore
     reports: tuple[ForwardSyncReport, ...]
     write_plan: ForwardWritePlan
     diff_summary: dict[str, int]
@@ -140,8 +140,9 @@ class ForwardIngestionPlan:
 class ForwardIngestionPlanner:
     """Load Forward rows and prepare them for Nautobot writes without mutation."""
 
-    def __init__(self, client: ForwardClient):
+    def __init__(self, client: ForwardApi, *, adapters: SyncAdapters):
         self.client = client
+        self.adapters = adapters
 
     @staticmethod
     def _row_key(mapping: ForwardModelMapping, row: dict[str, Any]) -> str:
@@ -246,7 +247,7 @@ class ForwardIngestionPlanner:
 
     @staticmethod
     def _scope_values_for_source(
-        source: ForwardSourceAdapter,
+        source: SourceStore,
         source_slug: str,
     ) -> tuple[str, ...]:
         try:
@@ -270,7 +271,7 @@ class ForwardIngestionPlanner:
     def _query_parameters_for(
         self,
         mapping: ForwardModelMapping,
-        source: ForwardSourceAdapter,
+        source: SourceStore,
         request: ForwardIngestionRequest,
     ) -> dict[str, list[str]]:
         parameters: dict[str, list[str]] = {}
@@ -319,8 +320,8 @@ class ForwardIngestionPlanner:
     def _build_full_plan(
         self,
         *,
-        source: ForwardSourceAdapter,
-        target: NautobotTargetAdapter,
+        source: SourceStore,
+        target: TargetStore,
         profile: ForwardConnectionProfileRecord | None,
         filtered_scope: bool = False,
         destructive_reconciliation_enabled: bool = True,
@@ -634,12 +635,12 @@ class ForwardIngestionPlanner:
             cloud_types=request.cloud_types,
             cloud_account_ids=request.cloud_account_ids,
         )
-        target = NautobotTargetAdapter(
+        target = self.adapters.target(
             model_names=request.model_names,
             use_defaults=request.network_enabled,
         )
         target.load()
-        source = ForwardSourceAdapter(
+        source = self.adapters.source(
             model_names=request.model_names,
             use_defaults=request.network_enabled,
         )

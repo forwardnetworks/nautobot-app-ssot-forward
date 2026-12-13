@@ -27,7 +27,3 @@ class ForwardClientError(ForwardError):
     outcome: str | None = None
     detail: object = None
     attempts: int | None = None
-
-
-class ForwardSyncError(ForwardError):
-    """Raised when the Forward sync runner cannot complete a request."""

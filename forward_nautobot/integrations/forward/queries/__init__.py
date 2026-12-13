@@ -38,10 +38,10 @@ def read_bundled_query_execution_source(filename: str) -> str:
     return strip_primary_key(read_bundled_query_source(filename))
 
 
-def get_query_contract_version(filename: str) -> str:
+def _get_query_contract_version(filename: str) -> str:
     return contract_version(read_bundled_query_source(filename)) or ""
 
 
 QUERY_CONTRACT_VERSIONS: dict[str, str] = {
-    filename: get_query_contract_version(filename) for filename in QUERY_FILENAMES
+    filename: _get_query_contract_version(filename) for filename in QUERY_FILENAMES
 }

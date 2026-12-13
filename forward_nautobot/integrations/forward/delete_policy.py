@@ -16,7 +16,7 @@ from typing import Any
 
 # A slice that would delete more than this fraction of an existing model is
 # refused unless overridden. Mirrors the legacy write-executor safeguard.
-DEFAULT_MAX_DELETE_FRACTION = 0.25
+_DEFAULT_MAX_DELETE_FRACTION = 0.25
 
 
 @dataclass
@@ -26,7 +26,7 @@ class DeleteControls:
     override: bool = False
     override_reason: str = ""
     user: str = ""
-    max_fraction: float = DEFAULT_MAX_DELETE_FRACTION
+    max_fraction: float = _DEFAULT_MAX_DELETE_FRACTION
 
 
 @dataclass
@@ -45,7 +45,7 @@ def evaluate_model_deletes(
     target_count: int,
     source_count: int,
     would_delete: int,
-    max_fraction: float = DEFAULT_MAX_DELETE_FRACTION,
+    max_fraction: float = _DEFAULT_MAX_DELETE_FRACTION,
     override: bool = False,
 ) -> DeleteDecision:
     """Decide whether a single model's deletions may proceed."""
@@ -86,7 +86,7 @@ def evaluate_adapter_deletes(
     target: Any,
     model_names: list[str],
     *,
-    max_fraction: float = DEFAULT_MAX_DELETE_FRACTION,
+    max_fraction: float = _DEFAULT_MAX_DELETE_FRACTION,
     override: bool = False,
 ) -> list[DeleteDecision]:
     """Evaluate deletions for each model by comparing source vs target unique ids."""

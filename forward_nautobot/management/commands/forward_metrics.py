@@ -12,8 +12,8 @@ from datetime import UTC, datetime
 
 from django.core.management.base import BaseCommand
 
-from forward_nautobot.integrations.forward.metrics import render_prometheus
-from forward_nautobot.models import ForwardConnectionProfile
+from forward_nautobot.composition_root import ForwardConnectionProfile
+from forward_nautobot.integrations.forward.ports.reporting import render_prometheus
 
 
 class Command(BaseCommand):

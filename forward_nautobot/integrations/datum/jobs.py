@@ -5,9 +5,8 @@ from __future__ import annotations
 from nautobot.apps.jobs import register_jobs
 from nautobot_ssot.jobs.base import DataMapping, DataTarget
 
-from .adapters import BundleTarget, NautobotExportSource
+from ...composition_root import datum_export_dir, datum_source, datum_target
 from .export import bundle_path
-from .flag import datum_export_dir
 
 
 class DatumExportDataTarget(DataTarget):
@@ -35,19 +34,17 @@ class DatumExportDataTarget(DataTarget):
         return bundle_path(directory)
 
     def load_source_adapter(self):
-        self.source_adapter = NautobotExportSource(job=self, sync=self.sync)
+        self.source_adapter = datum_source(job=self, sync=self.sync)
         self.source_adapter.load()
 
     def load_target_adapter(self):
-        self.target_adapter = BundleTarget(path=self._path(), job=self, sync=self.sync)
+        self.target_adapter = datum_target(self._path(), job=self, sync=self.sync)
         self.target_adapter.load()
 
     def sync_data(self, *args, **kwargs):
         super().sync_data(*args, **kwargs)
         if not self.dryrun:
-            from .bundle import write_bundle
-
-            write_bundle(self._path(), self.target_adapter.to_bundle())
+            self.target_adapter.write(self._path())
 
 
 jobs = [DatumExportDataTarget]

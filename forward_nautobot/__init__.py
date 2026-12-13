@@ -30,11 +30,12 @@ class ForwardNautobotConfig(NautobotAppConfig):
     description = (
         "Forward Field Integration — sync Forward Networks data into Nautobot through SSoT."
     )
-    version = "0.9.0"
+    version = "26.12.0"
     author = "Forward Networks"
     author_email = "support@forwardnetworks.com"
     base_url = "forward"
-    min_version = "3.1.0"
+    min_version = "3.2.0"
+    max_version = "3.3.99"
     home_view_name = "home"
     config_view_name = "configuration"
     jobs = "integrations.forward.jobs"

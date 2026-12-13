@@ -2,7 +2,7 @@
 
 ## Goal
 
-Build a Nautobot 3.1/3.2 SSoT integration that syncs Forward Networks data into Nautobot through the
+Build a Nautobot 3.2/3.3 SSoT integration that syncs Forward Networks data into Nautobot through the
 `nautobot-ssot` framework:
 
 - Forward API client boundary
@@ -101,10 +101,39 @@ The most useful hardening patterns for this repo are contractual rather than pla
 - `forward_nautobot/integrations/forward/support.py` turns a report into a sanitized support bundle with raw row samples and adapter summaries.
 - `forward_nautobot/integrations/forward/registry.py` defines the first model slices and the expected Forward query filenames.
 - `forward_nautobot/integrations/forward/jobs.py` owns Nautobot job inputs, SSoT `DataSource`
-  registration, and the sync job entrypoint.
+  registration, and the sync job entrypoint. The run itself is the `sync.py` use case; the job
+  parses its inputs, reads the persisted profiles and supplies `SyncDeps`.
 - `forward_nautobot/fixture_support.py` owns the canonical seeded profile and packaged fixture lookup.
 - Support-bundle capture remains part of the sync path so operators can share sanitized evidence
   when an ingestion run fails.
+
+## Ports and Adapters
+
+The plugin follows a ports-and-adapters layout. Files stay where Nautobot and the release gate
+put them; each one belongs to a layer by what it does.
+
+- **Domain** (pure, no I/O): `exceptions`, `models`, `profile`, `registry`, `delete_policy`,
+  `drift`, `explain`, `normalize`, `metrics`, `write_contract`, `contract_diff`, `support`,
+  `queries/`.
+- **Ports**: `integrations/forward/ports/` (`forward_api`, `sync`, `profile`, `reporting`) and
+  `integrations/datum/ports.py`. Each is a narrow module; `models.py` imports only
+  `ports.profile`, so Django start-up and `migrate` never load the SDK.
+- **Use cases**: `planner`, `runner`, `cloud`, `health`, `architecture_audit`, `write_path`,
+  `dry_run`, `query_publishing`, `sync`, `datum/export`. They take adapters injected.
+- **Secondary adapters**: `client` (Forward), `adapters`, `diffsync_models`, `contrib_sync`,
+  `managed` (DiffSync and contrib), `forward_nautobot/models.py`, `override_history`,
+  `fixture_support` (ORM), and the datum `adapters`, `flag` and `bundle`.
+- **Primary adapters**: the job modules, views, forms, urls, navigation, `api/`, `management/`.
+- **Composition root**: `forward_nautobot/composition_root.py` is the one module that builds
+  adapters. Optional or heavy adapters are imported inside its factories.
+
+`tests/test_architecture_rules.py` holds the import rules: only primary adapters import the
+composition root, nothing imports a re-exported name through a package facade, every port
+re-export has a consumer, and the composition root never imports a job module or a facade.
+
+Known coupling: `contrib_sync` is handed the Forward client and runs the cable and cloud reads
+itself. It is typed by the `ForwardApi` port; moving those reads into a use case is follow-up
+work.
 
 ## SSoT Pivot
 

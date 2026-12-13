@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .adapters import ForwardSourceAdapter, NautobotTargetAdapter
 from .models import ForwardSyncReport
+from .ports.sync import SyncAdapters
 from .support import ForwardSupportBundle, build_support_bundle_pair, classify_failure
 from .write_path import ForwardWritePlan, ForwardWritePlanner
 
@@ -45,34 +44,19 @@ class ForwardDryRunResult:
         }
 
 
-def load_fixture_payload(path: str | Path) -> dict[str, list[dict[str, Any]]]:
-    fixture_path = Path(path)
-    payload = json.loads(fixture_path.read_text(encoding="utf-8"))
-    if not isinstance(payload, dict):
-        raise ValueError("Fixture payload must be a JSON object.")
-    rows_by_model: dict[str, list[dict[str, Any]]] = {}
-    for model_name, rows in payload.items():
-        if not isinstance(rows, list):
-            continue
-        cleaned_rows: list[dict[str, Any]] = []
-        for row in rows:
-            if isinstance(row, dict):
-                cleaned_rows.append(dict(row))
-        rows_by_model[str(model_name)] = cleaned_rows
-    return rows_by_model
-
-
-def run_fixture_dry_run(
-    fixture_path: str | Path,
+def plan_fixture_dry_run(
+    rows_by_model: dict[str, list[dict[str, Any]]],
     *,
+    adapters: SyncAdapters,
+    fixture_path: str | Path = "",
     model_names: tuple[str, ...] | list[str] | None = None,
     sample_size: int = 3,
     sharing_profile: str = "external",
 ) -> ForwardDryRunResult:
-    rows_by_model = load_fixture_payload(fixture_path)
+    """Plan a replay of already-parsed fixture rows; reading the file is the caller's job."""
     selected_models = tuple(model_names or tuple(rows_by_model.keys()))
-    source = ForwardSourceAdapter(model_names=selected_models)
-    target = NautobotTargetAdapter(model_names=selected_models)
+    source = adapters.source(model_names=selected_models)
+    target = adapters.target(model_names=selected_models)
     for model_name in selected_models:
         source.load_rows(model_name, rows_by_model.get(model_name, []))
     write_plan = ForwardWritePlanner().plan(source, target)

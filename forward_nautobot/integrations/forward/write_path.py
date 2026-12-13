@@ -6,8 +6,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
-from ...models import ForwardConnectionProfileRecord
-from .adapters import ForwardSourceAdapter, NautobotTargetAdapter
+from .ports.sync import SourceStore, TargetStore
+from .profile import ForwardConnectionProfileRecord
 from .registry import ForwardModelMapping
 from .write_contract import ForwardWriteContractAdvisor
 
@@ -91,8 +91,8 @@ class ForwardWritePlanner:
 
     def plan(
         self,
-        source: ForwardSourceAdapter,
-        target: NautobotTargetAdapter,
+        source: SourceStore,
+        target: TargetStore,
         profile: ForwardConnectionProfileRecord | None = None,
         filtered_scope: bool = False,
         destructive_reconciliation_enabled: bool = True,

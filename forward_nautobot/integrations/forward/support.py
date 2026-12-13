@@ -6,8 +6,8 @@ from typing import Any
 
 from .models import ForwardSyncReport
 
-REDACTED_VALUE = "[REDACTED]"
-REDACTION_KEYS = {
+_REDACTED_VALUE = "[REDACTED]"
+_REDACTION_KEYS = {
     "access_token",
     "api_key",
     "auth",
@@ -21,10 +21,10 @@ REDACTION_KEYS = {
     "username",
 }
 
-SHARING_PROFILES: dict[str, dict[str, set[str]]] = {
+_SHARING_PROFILES: dict[str, dict[str, set[str]]] = {
     "internal": {
         "allowlist": set(),
-        "denylist": REDACTION_KEYS,
+        "denylist": _REDACTION_KEYS,
     },
     "external": {
         "allowlist": {
@@ -101,7 +101,7 @@ SHARING_PROFILES: dict[str, dict[str, set[str]]] = {
             "sharing_profile",
             "needs_attention_profiles",
         },
-        "denylist": REDACTION_KEYS | {"source_url"},
+        "denylist": _REDACTION_KEYS | {"source_url"},
     },
 }
 
@@ -113,7 +113,7 @@ def redact_support_bundle_payload(
     allowlist: set[str] | None = None,
     denylist: set[str] | None = None,
 ) -> Any:
-    profile = SHARING_PROFILES.get(sharing_profile, SHARING_PROFILES["internal"])
+    profile = _SHARING_PROFILES.get(sharing_profile, _SHARING_PROFILES["internal"])
     effective_allowlist = set(allowlist or profile["allowlist"])
     effective_denylist = set(denylist or profile["denylist"])
     if isinstance(value, dict):
@@ -121,7 +121,7 @@ def redact_support_bundle_payload(
         for key, item in value.items():
             normalized_key = str(key).strip().lower()
             if normalized_key in effective_denylist:
-                redacted[key] = REDACTED_VALUE if item not in ("", None) else item
+                redacted[key] = _REDACTED_VALUE if item not in ("", None) else item
                 continue
             if effective_allowlist and normalized_key not in effective_allowlist:
                 if isinstance(item, (dict, list, tuple)):
@@ -132,7 +132,7 @@ def redact_support_bundle_payload(
                         denylist=effective_denylist,
                     )
                 else:
-                    redacted[key] = REDACTED_VALUE
+                    redacted[key] = _REDACTED_VALUE
                 continue
             redacted[key] = redact_support_bundle_payload(
                 item,
@@ -465,7 +465,7 @@ def build_support_bundle(
         query_reference=report.query_reference,
         query_contract_version=report.query_contract_version,
         row_count=report.row_count,
-        sharing_profile=sharing_profile if sharing_profile in SHARING_PROFILES else "external",
+        sharing_profile=sharing_profile if sharing_profile in _SHARING_PROFILES else "external",
         sample_rows=sample_rows,
         snapshot_metrics=dict(report.snapshot_metrics),
         available_snapshots=tuple(
