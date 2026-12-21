@@ -34,6 +34,7 @@ from nautobot.extras.models import Role, Status
 from nautobot.ipam.models import VRF
 
 import forward_nautobot.integrations.forward.contrib_sync as cs
+from forward_nautobot.composition_root import sync_policies
 
 MARK = "zzz-handmade"
 
@@ -86,6 +87,7 @@ def _run() -> str:
     )
     try:
         cs.run_contrib_core_sync(
+            policies=sync_policies(),
             dryrun=False,
             allow_delete=False,
             location_rows=[],
@@ -94,6 +96,7 @@ def _run() -> str:
             **defaults,
         )
         cs.run_contrib_extended_sync(
+            policies=sync_policies(),
             dryrun=False,
             allow_delete=False,
             vrf_rows=[],

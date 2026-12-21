@@ -7,7 +7,10 @@ from collections.abc import Mapping
 from html import escape
 
 try:
+    from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
+    from django.core.exceptions import PermissionDenied
     from django.http import HttpResponse
+    from django.middleware.csrf import get_token
     from django.views import View
 except ModuleNotFoundError:  # pragma: no cover - local compatibility import path
 
@@ -27,12 +30,24 @@ except ModuleNotFoundError:  # pragma: no cover - local compatibility import pat
 
             return _view
 
+    class LoginRequiredMixin:  # type: ignore[no-redef]
+        pass
+
+    class PermissionRequiredMixin:  # type: ignore[no-redef]
+        pass
+
+    class PermissionDenied(Exception):  # type: ignore[no-redef]
+        pass
+
+    def get_token(request):  # type: ignore[no-redef]
+        return ""
+
 
 from .composition_root import (
     ForwardConnectionProfile,
     fixture_coverage,
     profile_records,
-    save_profile_record,
+    save_profile_record_for_user,
 )
 from .forms import (
     DELETE_POLICY_CHOICES,
@@ -40,6 +55,7 @@ from .forms import (
     SYNC_MODE_CHOICES,
     ForwardConnectionProfileForm,
 )
+from .integrations.forward.exceptions import ForwardConfigurationError
 from .integrations.forward.ports.profile import (
     WRITE_DEFAULT_FIELD_NAMES,
     ForwardConnectionProfileRecord,
@@ -47,9 +63,17 @@ from .integrations.forward.ports.profile import (
 )
 from .integrations.forward.ports.sync import CORE_MODEL_MAPPINGS
 
+VIEW_PROFILE = "forward_nautobot.view_forwardconnectionprofile"
+ADD_PROFILE = "forward_nautobot.add_forwardconnectionprofile"
+CHANGE_PROFILE = "forward_nautobot.change_forwardconnectionprofile"
 
-def _iter_persisted_profile_records() -> tuple[ForwardConnectionProfileRecord, ...]:
-    return profile_records(getattr(ForwardConnectionProfile, "objects", None))
+
+def _iter_persisted_profile_records(user=None) -> tuple[ForwardConnectionProfileRecord, ...]:
+    """The profiles ``user`` may view; none without a user (fails closed)."""
+    manager = getattr(ForwardConnectionProfile, "objects", None)
+    if hasattr(manager, "restrict"):
+        manager = manager.none() if user is None else manager.restrict(user, "view")
+    return profile_records(manager)
 
 
 def _render_profile_editor(
@@ -58,13 +82,20 @@ def _render_profile_editor(
     values: Mapping[str, object] | None = None,
     message: str = "",
     error: str = "",
+    request=None,
 ) -> str:
+    csrf = ""
+    if getattr(request, "META", None) is not None:
+        token = escape(get_token(request))
+        csrf = f'<input type="hidden" name="csrfmiddlewaretoken" value="{token}">'
     form = ForwardConnectionProfileForm()
     if hasattr(form, "fields"):
         field_names = tuple(form.fields)
     else:
         field_names = getattr(form, "field_names", FORWARD_PROFILE_FORM_FIELDS)
-    values = dict(values or (profile.as_dict() if profile is not None else {}))
+    # ``.items()`` gives one value per field; ``dict()`` of a QueryDict gives lists.
+    source = values or (profile.as_dict() if profile is not None else {})
+    values = dict(source.items())
     if message:
         message_html = f'<p class="success">{escape(message)}</p>'
     else:
@@ -116,6 +147,7 @@ def _render_profile_editor(
         controls.append(f"<label><span>{escape(field_name)}</span>{control}</label>")
     return (
         '<form class="forward-profile-form" method="post">'
+        f"{csrf}"
         f"{message_html}{error_html}"
         "<p>Profile editing is available here for the persisted connection profile.</p>"
         + "".join(controls)
@@ -140,9 +172,12 @@ def _save_profile_record(
     record: ForwardConnectionProfileRecord,
     *,
     manager=None,
+    user=None,
 ) -> ForwardConnectionProfileRecord | None:
-    return save_profile_record(
-        record, manager=manager or getattr(ForwardConnectionProfile, "objects", None)
+    return save_profile_record_for_user(
+        record,
+        manager=manager or getattr(ForwardConnectionProfile, "objects", None),
+        user=user,
     )
 
 
@@ -599,9 +634,15 @@ def _render_slice_detail_body(model_slug: str) -> str:
     )
 
 
-class ForwardHomeView(View):
+class _ForwardView(LoginRequiredMixin, PermissionRequiredMixin, View):
+    """Every page needs a login and view permission on connection profiles."""
+
+    permission_required = VIEW_PROFILE
+
+
+class ForwardHomeView(_ForwardView):
     def get(self, request=None, *args, **kwargs):
-        profiles = _iter_persisted_profile_records()
+        profiles = _iter_persisted_profile_records(getattr(request, "user", None))
         configuration = ForwardPluginConfiguration(
             default_profile_name="",
             profiles=profiles,
@@ -611,9 +652,9 @@ class ForwardHomeView(View):
         return HttpResponse(body)
 
 
-class ForwardDiagnosticsView(View):
+class ForwardDiagnosticsView(_ForwardView):
     def get(self, request=None, *args, **kwargs):
-        profiles = _iter_persisted_profile_records()
+        profiles = _iter_persisted_profile_records(getattr(request, "user", None))
         configuration = ForwardPluginConfiguration(
             default_profile_name="",
             profiles=profiles,
@@ -626,7 +667,7 @@ class ForwardDiagnosticsView(View):
         return HttpResponse(body)
 
 
-class ForwardSliceDetailView(View):
+class ForwardSliceDetailView(_ForwardView):
     def get(self, request=None, model_slug=None, *args, **kwargs):
         body = _render_page(
             "Forward Slice Detail",
@@ -635,9 +676,9 @@ class ForwardSliceDetailView(View):
         return HttpResponse(body)
 
 
-class ForwardStatusView(View):
+class ForwardStatusView(_ForwardView):
     def get(self, request=None, *args, **kwargs):
-        profiles = _iter_persisted_profile_records()
+        profiles = _iter_persisted_profile_records(getattr(request, "user", None))
         configuration = ForwardPluginConfiguration(
             default_profile_name="",
             profiles=profiles,
@@ -679,7 +720,7 @@ def _select_profile_for_bundle(profiles, requested_name: str = ""):
     return None
 
 
-class ForwardSupportBundleDownloadView(View):
+class ForwardSupportBundleDownloadView(_ForwardView):
     """Serve the last persisted (redacted) support bundle as a JSON download.
 
     nautobot-ssot keeps the JobResult, but the Forward support bundle otherwise
@@ -692,7 +733,8 @@ class ForwardSupportBundleDownloadView(View):
         params = getattr(request, "GET", None)
         if params is not None:
             requested = str(params.get("profile") or "").strip()
-        profile = _select_profile_for_bundle(_iter_persisted_profile_records(), requested)
+        profiles = _iter_persisted_profile_records(getattr(request, "user", None))
+        profile = _select_profile_for_bundle(profiles, requested)
         payload = getattr(profile, "last_support_bundle_json", "") if profile is not None else ""
         if not payload:
             return HttpResponse(
@@ -709,9 +751,9 @@ class ForwardSupportBundleDownloadView(View):
         return response
 
 
-class ForwardConfigurationView(View):
+class ForwardConfigurationView(_ForwardView):
     def get(self, request=None, *args, **kwargs):
-        profiles = _iter_persisted_profile_records()
+        profiles = _iter_persisted_profile_records(getattr(request, "user", None))
         configuration = ForwardPluginConfiguration(
             default_profile_name="",
             profiles=profiles,
@@ -727,7 +769,7 @@ class ForwardConfigurationView(View):
                 f'<p class="subtle">Profile fields include connection settings, model slices, device-population filters, query contract version, and delete policy.</p>'
                 f'<p class="subtle">Write prerequisites: {", ".join(WRITE_DEFAULT_FIELD_NAMES)}.</p>'
                 f'<p class="subtle">Editable form fields: {", ".join(FORWARD_PROFILE_FORM_FIELDS)}</p>'
-                f"{_render_profile_editor(default_profile)}"
+                f"{_render_profile_editor(default_profile, request=request)}"
                 "</div>"
                 '<div class="forward-section forward-panel">'
                 "<h3>Profile Status</h3>"
@@ -736,10 +778,19 @@ class ForwardConfigurationView(View):
             )
         )
 
+    def has_permission(self):
+        if self.request.method == "POST":
+            # Which of the two applies, and to which row, is decided at save time.
+            user = self.request.user
+            return user.has_perm(ADD_PROFILE) or user.has_perm(CHANGE_PROFILE)
+        return super().has_permission()
+
     def post(self, request=None, *args, **kwargs):
         payload = getattr(request, "POST", None) or {}
         form = ForwardConnectionProfileForm(payload)
-        existing_profiles = _iter_persisted_profile_records()
+        user = getattr(request, "user", None)
+        # Unrestricted, to tell an update from a create; the save itself is authorized.
+        existing_profiles = profile_records(getattr(ForwardConnectionProfile, "objects", None))
         existing = None
         profile_name = str(payload.get("name") or "job-profile").strip() or "job-profile"
         for profile in existing_profiles:
@@ -749,21 +800,32 @@ class ForwardConfigurationView(View):
         saved = None
         message = ""
         error = ""
+        manager = getattr(ForwardConnectionProfile, "objects", None)
+        if existing is not None and hasattr(manager, "restrict"):
+            # Before the password rule below, which would otherwise confirm a guessed URL.
+            if not manager.restrict(user, "change").filter(name=existing.name).exists():
+                raise PermissionDenied(f"Not permitted to change profile {existing.name}.")
         if form.is_valid():
-            record = _profile_from_payload(form.cleaned_data, existing=existing)
-            saved = _save_profile_record(record)
-            message = (
-                f"Saved profile {saved.name}."
-                if saved is not None
-                else "Profile save is unavailable in this environment."
-            )
+            try:
+                record = _profile_from_payload(form.cleaned_data, existing=existing)
+                saved = _save_profile_record(record, user=user)
+            except ForwardConfigurationError as exc:
+                error = str(exc)
+            except PermissionError as exc:
+                raise PermissionDenied(str(exc)) from exc
+            else:
+                message = (
+                    f"Saved profile {saved.name}."
+                    if saved is not None
+                    else "Profile save is unavailable in this environment."
+                )
         else:
             error_parts: list[str] = []
             for field_name, field_errors in form.errors.items():
                 joined = ", ".join(field_errors)
                 error_parts.append(f"{field_name}: {joined}")
             error = "; ".join(error_parts) or "Profile validation failed."
-        profiles = _iter_persisted_profile_records()
+        profiles = _iter_persisted_profile_records(getattr(request, "user", None))
         configuration = ForwardPluginConfiguration(
             default_profile_name=saved.name if saved is not None else "",
             profiles=profiles,
@@ -775,7 +837,7 @@ class ForwardConfigurationView(View):
         return HttpResponse(
             _render_page(
                 "Forward Configuration",
-                f"{_render_profile_editor(saved if saved is not None else None, values=payload, message=message, error=error)}"
+                f"{_render_profile_editor(saved if saved is not None else None, values=payload, message=message, error=error, request=request)}"
                 '<div class="forward-section forward-panel">'
                 "<h3>Profile Status</h3>"
                 f"{_render_status_lines(summary)}"

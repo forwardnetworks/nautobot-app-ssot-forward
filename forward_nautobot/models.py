@@ -12,7 +12,6 @@ from .integrations.forward.ports.profile import DELETE_POLICIES as DELETE_POLICI
 from .integrations.forward.ports.profile import (
     LATEST_PROCESSED_SNAPSHOT,
     ForwardConnectionSettings,
-    coerce_sync_mode,
 )
 from .integrations.forward.ports.profile import SYNC_MODES as SYNC_MODES
 from .integrations.forward.ports.profile import (
@@ -25,9 +24,6 @@ from .integrations.forward.ports.profile import (
     ForwardPluginConfiguration as ForwardPluginConfiguration,
 )
 from .integrations.forward.ports.profile import ForwardProfileStatus as ForwardProfileStatus
-from .integrations.forward.ports.profile import (
-    build_sync_scope_fingerprint as build_sync_scope_fingerprint,
-)
 
 PASSWORD_ENCRYPTION_PREFIX = "fernet:"
 
@@ -140,7 +136,7 @@ if models is not None:
                 enabled_models=tuple(
                     str(name).strip() for name in self.enabled_models if str(name).strip()
                 ),
-                sync_mode=coerce_sync_mode(self.sync_mode),
+                sync_mode=self.sync_mode,
                 device_vendors=tuple(
                     str(name).strip() for name in self.device_vendors if str(name).strip()
                 ),
@@ -248,7 +244,11 @@ def save_profile_record(
             existing = manager.get(name=record.name)
         except Exception:  # pragma: no cover - defensive
             existing = None
-    if existing is not None and not record.password:
+    if (
+        existing is not None
+        and not record.password
+        and record.sends_to(getattr(existing, "base_url", record.base_url))
+    ):
         record = replace(record, password=str(getattr(existing, "password", "") or ""))
     data = record.as_dict()
     data["enabled_models"] = list(record.enabled_models)
@@ -279,3 +279,79 @@ def save_profile_record(
             pass
 
     return obj.to_record() if hasattr(obj, "to_record") else record
+
+
+RUN_HISTORY_FIELDS: tuple[str, ...] = (
+    "last_run_at",
+    "last_failure",
+    "last_support_bundle",
+    "last_support_bundle_json",
+    "last_query_reference",
+    "last_query_mode",
+    "last_snapshot_id",
+    "last_scope_fingerprint",
+)
+BASELINE_FIELDS: tuple[str, ...] = ("last_snapshot_id", "last_scope_fingerprint")
+
+
+def save_run_history(
+    record: ForwardConnectionProfileRecord,
+    *,
+    manager,
+) -> ForwardConnectionProfileRecord | None:
+    """Record a run on its saved profile, writing none of the run's inputs into it.
+
+    A job's inputs override the profile for that run only. Permission to run a job is
+    not permission to add a profile or to change where one connects, so a run with no
+    saved profile records nothing.
+    """
+    if manager is None:
+        return None
+    try:
+        row = manager.get(name=record.name)
+    except Exception:  # no saved profile of this name
+        return None
+    fields = list(RUN_HISTORY_FIELDS)
+    # The diff baseline belongs to one server and network: a run elsewhere must not move it.
+    if not record.sends_to(row.base_url) or record.network_id != row.network_id:
+        fields = [name for name in fields if name not in BASELINE_FIELDS]
+    for field_name in fields:
+        setattr(row, field_name, getattr(record, field_name))
+    if hasattr(row, "save"):
+        row.save(update_fields=fields)
+    return row.to_record() if hasattr(row, "to_record") else record
+
+
+def save_profile_record_for_user(
+    record: ForwardConnectionProfileRecord,
+    *,
+    manager,
+    user,
+) -> ForwardConnectionProfileRecord | None:
+    """``save_profile_record`` under the user's Nautobot object permissions.
+
+    Raises ``PermissionError`` when the user may not add or change the row (or
+    another default profile that saving this one would un-default).
+    """
+    if not hasattr(manager, "restrict"):
+        return save_profile_record(record, manager=manager)
+    if user is None:
+        raise PermissionError("No user to authorize the profile save.")
+    from django.db import transaction
+
+    with transaction.atomic():
+        exists = manager.filter(name=record.name).exists()
+        changeable = manager.restrict(user, "change")
+        if exists and not changeable.filter(name=record.name).exists():
+            raise PermissionError(f"Not permitted to change profile {record.name}.")
+        if record.is_default:
+            others = manager.filter(is_default=True).exclude(name=record.name)
+            if others.exclude(pk__in=changeable.values("pk")).exists():
+                raise PermissionError("Not permitted to change the current default profile.")
+        saved = save_profile_record(record, manager=manager)
+        # Object-permission constraints apply to the row as saved, so check it afterwards;
+        # raising here rolls the write back.
+        action = "change" if exists else "add"
+        if not manager.restrict(user, action).filter(name=record.name).exists():
+            raise PermissionError(f"Not permitted to {action} profile {record.name}.")
+    return saved

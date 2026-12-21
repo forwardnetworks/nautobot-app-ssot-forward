@@ -32,6 +32,7 @@ _MARK = "zzz-own-check"
 _ORPHAN = f"{_MARK}-orphan-manufacturer"
 
 import forward_nautobot.integrations.forward.contrib_sync as cs  # noqa: E402
+from forward_nautobot.composition_root import sync_policies  # noqa: E402
 from forward_nautobot.integrations.forward import managed  # noqa: E402
 
 location_rows = [{"name": f"{_MARK}-site", "city": "", "country": ""}]
@@ -46,6 +47,7 @@ device_rows = [
 ]
 
 kwargs = dict(
+    policies=sync_policies(),
     location_rows=location_rows,
     device_rows=device_rows,
     interface_rows=[],

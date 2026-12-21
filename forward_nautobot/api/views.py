@@ -16,12 +16,23 @@ from rest_framework.views import APIView
 
 from forward_nautobot import ForwardNautobotConfig
 from forward_nautobot.integrations.forward.ports.profile import ForwardPluginConfiguration
-from forward_nautobot.integrations.forward.ports.reporting import grade_support_bundle
-from forward_nautobot.views import _iter_persisted_profile_records, _select_profile_for_bundle
+from forward_nautobot.integrations.forward.reporting import support_bundle_body
+from forward_nautobot.views import (
+    VIEW_PROFILE,
+    _iter_persisted_profile_records,
+    _select_profile_for_bundle,
+)
 
 
-def _summary() -> dict:
-    profiles = _iter_persisted_profile_records()
+class CanViewProfiles(IsAuthenticated):
+    """Logged in, with view permission on connection profiles."""
+
+    def has_permission(self, request, view):
+        return super().has_permission(request, view) and request.user.has_perm(VIEW_PROFILE)
+
+
+def _summary(user=None) -> dict:
+    profiles = _iter_persisted_profile_records(user)
     return ForwardPluginConfiguration(default_profile_name="", profiles=profiles).status_summary()
 
 
@@ -37,10 +48,10 @@ def _nautobot_version() -> str:
 class ForwardHealthAPIView(APIView):
     """GET → a compact liveness/health verdict for monitoring probes."""
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [CanViewProfiles]
 
     def get(self, request, *args, **kwargs):
-        summary = _summary()
+        summary = _summary(getattr(request, "user", None))
         profile_count = len(summary.get("profiles", []))
         needs_attention = int(summary.get("needs_attention_profiles", 0) or 0)
         last_failure = str(summary.get("last_failure") or "")
@@ -68,10 +79,10 @@ class ForwardHealthAPIView(APIView):
 class ForwardStatusAPIView(APIView):
     """GET → the full per-profile operational status summary as JSON."""
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [CanViewProfiles]
 
     def get(self, request, *args, **kwargs):
-        return Response(_summary())
+        return Response(_summary(getattr(request, "user", None)))
 
 
 class ForwardSupportBundleAPIView(APIView):
@@ -81,16 +92,18 @@ class ForwardSupportBundleAPIView(APIView):
     ``?grade=false`` omits the grade.
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [CanViewProfiles]
 
     def get(self, request, *args, **kwargs):
         requested = str(request.query_params.get("profile") or "").strip()
-        profile = _select_profile_for_bundle(_iter_persisted_profile_records(), requested)
+        profiles = _iter_persisted_profile_records(getattr(request, "user", None))
+        profile = _select_profile_for_bundle(profiles, requested)
         payload = getattr(profile, "last_support_bundle_json", "") if profile is not None else ""
         if not payload:
             return Response({"detail": "No support bundle has been captured yet."}, status=404)
         bundle = json.loads(payload)
-        body = {"profile": getattr(profile, "name", ""), "bundle": bundle}
-        if str(request.query_params.get("grade") or "true").lower() != "false":
-            body["grade"] = grade_support_bundle(bundle)
+        include_grade = str(request.query_params.get("grade") or "true").lower() != "false"
+        body = support_bundle_body(
+            getattr(profile, "name", ""), bundle, include_grade=include_grade
+        )
         return Response(body)

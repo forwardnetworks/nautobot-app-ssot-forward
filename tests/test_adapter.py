@@ -1,8 +1,9 @@
 from forward_nautobot.integrations.forward.adapters import ForwardSourceAdapter
+from forward_nautobot.integrations.forward.sync_policies import DomainSyncPolicies
 
 
 def test_source_adapter_keeps_raw_rows_by_identity():
-    adapter = ForwardSourceAdapter(model_names=("devices",))
+    adapter = ForwardSourceAdapter(policies=DomainSyncPolicies(), model_names=("devices",))
     rows = [
         {
             "name": "device-1",

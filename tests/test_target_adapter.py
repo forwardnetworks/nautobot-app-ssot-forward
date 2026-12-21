@@ -5,6 +5,7 @@ from forward_nautobot.integrations.forward import CORE_MODEL_SLUGS
 from forward_nautobot.integrations.forward.adapters import (
     NautobotTargetAdapter,
 )
+from forward_nautobot.integrations.forward.sync_policies import DomainSyncPolicies
 
 
 def _assert_record_fields(record, expected):
@@ -13,7 +14,7 @@ def _assert_record_fields(record, expected):
 
 
 def test_target_adapter_plans_raw_rows_without_normalization():
-    adapter = NautobotTargetAdapter(model_names=("devices",))
+    adapter = NautobotTargetAdapter(policies=DomainSyncPolicies(), model_names=("devices",))
     rows = [
         {
             "name": "device-1",
@@ -52,7 +53,7 @@ def test_target_adapter_loads_current_orm_state_when_available(monkeypatch):
     }
     monkeypatch.setattr(adapters, "django_apps", _FakeApps(models))
 
-    target = NautobotTargetAdapter(model_names=("locations",))
+    target = NautobotTargetAdapter(policies=DomainSyncPolicies(), model_names=("locations",))
 
     target.load()
 
@@ -76,7 +77,7 @@ def test_target_adapter_tolerates_db_error_during_load(monkeypatch):
             return type("LocationModel", (), {"objects": _BoomManager()})
 
     monkeypatch.setattr(adapters, "django_apps", _FakeApps())
-    target = NautobotTargetAdapter(model_names=("locations",))
+    target = NautobotTargetAdapter(policies=DomainSyncPolicies(), model_names=("locations",))
     target.load()  # must not raise
     assert target.count("locations") == 0
 
@@ -105,7 +106,7 @@ def test_target_adapter_skips_bad_row_without_truncating(monkeypatch):
 
     monkeypatch.setattr(NautobotTargetAdapter, "_serialize_orm_row", _serialize)
 
-    target = NautobotTargetAdapter(model_names=("locations",))
+    target = NautobotTargetAdapter(policies=DomainSyncPolicies(), model_names=("locations",))
     target.load()
     assert target.count("locations") == 1
 
@@ -222,7 +223,7 @@ def test_target_adapter_loads_current_orm_state_for_supported_models(monkeypatch
     }
     monkeypatch.setattr(adapters, "django_apps", _FakeApps(models))
 
-    target = NautobotTargetAdapter(model_names=CORE_MODEL_SLUGS)
+    target = NautobotTargetAdapter(policies=DomainSyncPolicies(), model_names=CORE_MODEL_SLUGS)
     target.load()
 
     assert target.count("locations") == 1
@@ -364,7 +365,7 @@ def test_target_adapter_loads_current_orm_state_for_supported_models(monkeypatch
 
 
 def test_target_adapter_slice_for_model_reuses_loaded_rows():
-    adapter = NautobotTargetAdapter(model_names=("devices",))
+    adapter = NautobotTargetAdapter(policies=DomainSyncPolicies(), model_names=("devices",))
     rows = [
         {
             "name": "device-1",

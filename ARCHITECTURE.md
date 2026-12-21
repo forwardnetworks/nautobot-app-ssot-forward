@@ -114,12 +114,15 @@ put them; each one belongs to a layer by what it does.
 
 - **Domain** (pure, no I/O): `exceptions`, `models`, `profile`, `registry`, `delete_policy`,
   `drift`, `explain`, `normalize`, `metrics`, `write_contract`, `contract_diff`, `support`,
-  `queries/`.
-- **Ports**: `integrations/forward/ports/` (`forward_api`, `sync`, `profile`, `reporting`) and
+  `sync_policies`, `queries/`.
+- **Ports**: `integrations/forward/ports/` (`forward_api`, `sync`, `profile`) and
   `integrations/datum/ports.py`. Each is a narrow module; `models.py` imports only
-  `ports.profile`, so Django start-up and `migrate` never load the SDK.
+  `ports.profile`, so Django start-up and `migrate` never load the SDK. A port re-exports types,
+  exceptions and constants, never a function: adapters get domain behaviour injected (the
+  `SyncPolicies` object the composition root builds) or through a use case.
 - **Use cases**: `planner`, `runner`, `cloud`, `health`, `architecture_audit`, `write_path`,
-  `dry_run`, `query_publishing`, `sync`, `datum/export`. They take adapters injected.
+  `dry_run`, `query_publishing`, `sync`, `reporting`, `datum/export`. They take adapters
+  injected.
 - **Secondary adapters**: `client` (Forward), `adapters`, `diffsync_models`, `contrib_sync`,
   `managed` (DiffSync and contrib), `forward_nautobot/models.py`, `override_history`,
   `fixture_support` (ORM), and the datum `adapters`, `flag` and `bundle`.
@@ -129,11 +132,11 @@ put them; each one belongs to a layer by what it does.
 
 `tests/test_architecture_rules.py` holds the import rules: only primary adapters import the
 composition root, nothing imports a re-exported name through a package facade, every port
-re-export has a consumer, and the composition root never imports a job module or a facade.
+re-export has a consumer, a port re-exports only classes and constants, and the composition root never imports
+a job module or a facade.
 
-Known coupling: `contrib_sync` is handed the Forward client and runs the cable and cloud reads
-itself. It is typed by the `ForwardApi` port; moving those reads into a use case is follow-up
-work.
+Known coupling: `contrib_sync` is handed the Forward client, typed by the `ForwardApi` port, and
+runs the cable and cloud reads itself; moving those reads into a use case is follow-up work.
 
 ## SSoT Pivot
 

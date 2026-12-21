@@ -88,7 +88,7 @@ def resolve_profile_record(data: Mapping[str, Any], *, profiles: Sequence[Any]):
 
 def build_connection_settings(data: Mapping[str, Any]):
     return ForwardConnectionSettings(
-        base_url=data["base_url"],
+        base_url=str(data.get("base_url") or "").strip() or "https://fwd.app",
         username=data.get("username") or "",
         password=data.get("password") or "",
         network_id=data.get("network_id") or "",
@@ -246,8 +246,16 @@ def run_ingestion(
         override_reason=override_reason,
         user=options.acting_user,
     )
+    deletes_requested = getattr(profile, "effective_delete_policy", "ignore") == "delete"
+    # A diff carries only changed rows while contrib reconciles whole tables, so a
+    # run whose network source came from nqe-diffs holds every removal (#18). One
+    # contrib model is built from several slices, so the hold is per run.
+    diff_sourced = bool(plan.write_plan.delta_mode)
+    if deletes_requested and diff_sourced:
+        plan.diff_detail["removal_hold"] = "diff_sourced"
     allow_delete = (
-        getattr(profile, "effective_delete_policy", "ignore") == "delete"
+        deletes_requested
+        and not diff_sourced
         and not request.filtered_scope
         and bool(plan.diff_detail.get("destructive_reconciliation_enabled", True))
     )

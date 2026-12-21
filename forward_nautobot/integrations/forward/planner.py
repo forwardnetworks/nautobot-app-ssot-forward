@@ -676,6 +676,20 @@ class ForwardIngestionPlanner:
             previous_scope_fingerprint and previous_scope_fingerprint == current_scope_fingerprint
         )
         baseline_snapshot_id = previous_snapshot_id if scope_matches else ""
+        # Removals need a full row set (#18). A diff carries only changed rows while
+        # contrib reconciles whole tables, so with deletes on every network slice
+        # reads full rows; the baseline still decides the unchanged-snapshot skip.
+        full_rows_required = (
+            request.network_enabled
+            and getattr(request.connection_profile, "effective_delete_policy", "ignore") == "delete"
+        )
+        fetch_baseline_snapshot_id = "" if full_rows_required else baseline_snapshot_id
+        if full_rows_required and baseline_snapshot_id:
+            snapshot_safety_notes = (
+                *snapshot_safety_notes,
+                "Read full rows instead of NQE diffs: the delete policy is delete, and "
+                "removals need a full row set.",
+            )
         if baseline_snapshot_id and baseline_snapshot_id == current_snapshot_id:
             empty_summary: dict[str, int] = {
                 "create": 0,
@@ -778,7 +792,7 @@ class ForwardIngestionPlanner:
                             parameters=tier_params[m.slug],
                             network_id=network_id,
                             current_snapshot_id=current_snapshot_id,
-                            baseline_snapshot_id=baseline_snapshot_id,
+                            baseline_snapshot_id=fetch_baseline_snapshot_id,
                             limit=limit,
                             offset=request.offset,
                             fetch_all=request.fetch_all,
@@ -800,7 +814,7 @@ class ForwardIngestionPlanner:
                         parameters=tier_params[m.slug],
                         network_id=network_id,
                         current_snapshot_id=current_snapshot_id,
-                        baseline_snapshot_id=baseline_snapshot_id,
+                        baseline_snapshot_id=fetch_baseline_snapshot_id,
                         limit=limit,
                         offset=request.offset,
                         fetch_all=request.fetch_all,
@@ -956,6 +970,7 @@ class ForwardIngestionPlanner:
             "filtered_scope": request.filtered_scope,
             "snapshot_completeness": snapshot_completeness,
             "destructive_reconciliation_enabled": destructive_reconciliation_enabled,
+            "full_rows_required": full_rows_required,
             "selected_device_count": len(device_scope.device_names) if device_scope else 0,
             "scope_query_mode": scope_query_mode,
             "delta_models": list(delta_models),

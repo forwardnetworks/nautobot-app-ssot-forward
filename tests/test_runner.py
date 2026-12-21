@@ -53,10 +53,17 @@ def _counting_transport(calls):
                             "id": "snap-1",
                             "state": "archived",
                             "createdAt": "2026-06-09T00:00:00Z",
+                            "isDraft": False,
+                            "processingTrigger": "COLLECTION",
+                            "advancedReachabilityState": "PROCESSED",
                         },
                         {
                             "id": "snap-2",
                             "state": "processed",
+                            "createdAt": "2026-06-10T00:00:00Z",
+                            "isDraft": False,
+                            "processingTrigger": "COLLECTION",
+                            "advancedReachabilityState": "PROCESSED",
                             "processedAt": "2026-06-10T00:00:00Z",
                         },
                     ]
@@ -104,6 +111,7 @@ def _counting_transport(calls):
             return httpx.Response(
                 200,
                 json={
+                    "snapshotId": "snap-2",
                     "items": [
                         {"id": "r1"},
                         {"id": "r2"},
@@ -223,6 +231,7 @@ def test_runner_preview_and_sync_reuse_query_resolution_cache():
             return httpx.Response(
                 200,
                 json={
+                    "snapshotId": "snap-2",
                     "items": [{"id": "r1"}],
                     "totalNumItems": 1,
                 },

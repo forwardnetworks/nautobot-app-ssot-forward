@@ -13,7 +13,6 @@ import pytest
 import forward_nautobot.integrations.forward.contrib_sync as contrib_sync
 from forward_nautobot.integrations.forward.contrib_sync import (
     CONTRIB_AVAILABLE,
-    LocationCanonicalizer,
     _cloud_summary_with_delete_safety,
     _normalize_mac,
     _profile_defaults,
@@ -21,6 +20,8 @@ from forward_nautobot.integrations.forward.contrib_sync import (
     cloud_resource_type_name,
 )
 from forward_nautobot.integrations.forward.exceptions import ForwardClientError
+from forward_nautobot.integrations.forward.normalize import LocationCanonicalizer
+from forward_nautobot.integrations.forward.sync_policies import DomainSyncPolicies
 
 
 def test_normalize_mac_converges_eui_and_colon_forms():
@@ -346,6 +347,7 @@ def test_filtered_empty_device_scope_does_not_widen_cable_query(monkeypatch):
     )
 
     result = contrib_sync.run_contrib_full_sync(
+        policies=DomainSyncPolicies(),
         source_records={"devices": []},
         profile=SimpleNamespace(),
         dryrun=True,
@@ -379,6 +381,7 @@ def test_auxiliary_query_falls_back_to_bundled_inline_async():
         "network-fixture",
         "snapshot-fixture",
         "forward_cloud_accounts.nqe",
+        policies=DomainSyncPolicies(),
     )
 
     assert rows == [{"account_id": "fixture-account"}]
@@ -403,6 +406,7 @@ def _cable_run(monkeypatch, *, filtered, device_names, all_cables):
         lambda *, cable_rows, **kwargs: {"rows": [dict(r) for r in cable_rows]},
     )
     result = contrib_sync.run_contrib_full_sync(
+        policies=DomainSyncPolicies(),
         source_records={"devices": [{"name": n} for n in device_names]},
         profile=SimpleNamespace(),
         dryrun=True,

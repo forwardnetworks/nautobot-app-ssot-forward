@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from django.core.management.base import BaseCommand
 
 from forward_nautobot.composition_root import ForwardConnectionProfile
-from forward_nautobot.integrations.forward.ports.reporting import render_prometheus
+from forward_nautobot.integrations.forward.reporting import metrics_text
 
 
 class Command(BaseCommand):
@@ -33,7 +33,7 @@ class Command(BaseCommand):
         except Exception:  # pragma: no cover - ssot optional / absent
             ssot_sync_count = None
 
-        text = render_prometheus(
+        text = metrics_text(
             records,
             now_epoch=datetime.now(UTC).timestamp(),
             ssot_sync_count=ssot_sync_count,

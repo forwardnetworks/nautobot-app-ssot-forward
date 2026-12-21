@@ -19,6 +19,7 @@ from __future__ import annotations
 _MARK = "zzz-idem-check"
 
 import forward_nautobot.integrations.forward.contrib_sync as cs  # noqa: E402
+from forward_nautobot.composition_root import sync_policies  # noqa: E402
 
 location_rows = [{"name": f"{_MARK}-site", "city": "", "country": ""}]
 device_rows = [
@@ -43,6 +44,7 @@ interface_rows = [
 ]
 
 kwargs = dict(
+    policies=sync_policies(),
     location_rows=location_rows,
     device_rows=device_rows,
     interface_rows=interface_rows,

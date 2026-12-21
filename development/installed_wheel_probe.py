@@ -17,6 +17,7 @@ from django.urls import reverse  # noqa: E402
 from nautobot.cloud.models import CloudAccount, CloudNetwork, CloudService  # noqa: E402
 
 import forward_nautobot  # noqa: E402
+from forward_nautobot.composition_root import sync_policies  # noqa: E402
 from forward_nautobot.integrations.forward.contrib_sync import (  # noqa: E402
     cloud_account_identity,
     cloud_object_name,
@@ -154,6 +155,7 @@ def _assert_native_cloud_crud() -> None:
 
     with transaction.atomic():
         run_contrib_cloud_sync(
+            policies=sync_policies(),
             account_rows=account_rows,
             network_rows=network_rows,
             service_rows=service_rows,
@@ -181,6 +183,7 @@ def _assert_native_cloud_crud() -> None:
         vpc.save()
         network_rows[0]["name"] = "Renamed fixture network"
         run_contrib_cloud_sync(
+            policies=sync_policies(),
             account_rows=account_rows,
             network_rows=network_rows,
             service_rows=service_rows,
@@ -195,7 +198,11 @@ def _assert_native_cloud_crud() -> None:
             raise AssertionError("installed-wheel cloud sync replaced nested metadata")
 
         removal = run_contrib_cloud_sync(
-            account_rows=[], network_rows=[], service_rows=[], dryrun=False
+            policies=sync_policies(),
+            account_rows=[],
+            network_rows=[],
+            service_rows=[],
+            dryrun=False,
         )
         if removal.get("delete_suppressed") != 4:
             raise AssertionError("installed-wheel cloud delete suppression was not reported")

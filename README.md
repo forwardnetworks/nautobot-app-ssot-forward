@@ -17,7 +17,7 @@ capture, with support for Forward async query execution.
 
 | Plugin | Nautobot | nautobot-ssot | Forward | Status |
 | --- | --- | --- | --- | --- |
-| `26.12.0` | `3.2.11`, `3.3.0` | `4.4` - `<5.0` | `26.6+` for async execution and NQE diffs | Current |
+| `26.12.2` | `3.2.11`, `3.3.0` | `4.4` - `<5.0` | `26.6+` for async execution and NQE diffs | Current |
 
 ## Overview
 
@@ -124,6 +124,11 @@ The plugin keeps profile values in the Nautobot DB and reuses them for preview a
 non-preview runs.
 
 ## Configuration Fields
+
+Reading the plugin pages and REST endpoints needs `view` permission on Forward connection
+profiles; saving needs `add` or `change`. Changing a profile's `base_url`, or turning off
+`verify_tls`, needs the password to be entered again. In the job form a blank `base_url` uses
+the profile's, and a different one needs the job's `password` input.
 
 The profile form includes these fields:
 

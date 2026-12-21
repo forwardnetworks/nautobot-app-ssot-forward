@@ -73,7 +73,9 @@ try:
     from django import forms
     from django.apps import apps as _django_apps
 
-    if not _django_apps.ready:
+    # ``models_ready``, not ``ready``: Nautobot imports the plugin's URLs (and so this
+    # module) from ``AppConfig.ready()``, where ``ready`` is still False.
+    if not _django_apps.models_ready:
         raise ModuleNotFoundError("Django app registry is not ready")
 except ModuleNotFoundError:  # pragma: no cover - local compatibility import path
     forms = None

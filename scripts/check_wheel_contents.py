@@ -2,17 +2,15 @@
 from __future__ import annotations
 
 import argparse
-import sys
 import tomllib
 from email.parser import BytesParser
 from pathlib import Path
 from zipfile import ZipFile
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-
-from forward_nautobot.integrations.forward.queries import QUERY_FILENAMES
+# Read from the source tree, never imported: a release check must not execute package code.
+QUERY_DIR = REPO_ROOT / "forward_nautobot" / "integrations" / "forward" / "queries"
+QUERY_FILENAMES: tuple[str, ...] = tuple(sorted(path.name for path in QUERY_DIR.glob("*.nqe")))
 
 EXPECTED_FILES = (
     "forward_nautobot/forms.py",
@@ -35,10 +33,11 @@ EXPECTED_FILES = (
     "forward_nautobot/composition_root.py",
     "forward_nautobot/integrations/forward/profile.py",
     "forward_nautobot/integrations/forward/sync.py",
+    "forward_nautobot/integrations/forward/sync_policies.py",
+    "forward_nautobot/integrations/forward/reporting.py",
     "forward_nautobot/integrations/forward/ports/__init__.py",
     "forward_nautobot/integrations/forward/ports/forward_api.py",
     "forward_nautobot/integrations/forward/ports/profile.py",
-    "forward_nautobot/integrations/forward/ports/reporting.py",
     "forward_nautobot/integrations/forward/ports/sync.py",
     "forward_nautobot/integrations/datum/ports.py",
     "forward_nautobot/integrations/datum/__init__.py",

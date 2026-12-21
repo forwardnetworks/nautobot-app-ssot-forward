@@ -15,14 +15,15 @@ from ...composition_root import (
     contrib_writer,
     profile_records,
     record_delete_overrides,
-    save_profile_record,
+    save_run_history,
     sync_adapters,
+    sync_policies,
 )
 from .cloud import ForwardCloudIngestionPlanner
 from .planner import ForwardIngestionPlanner
 from .ports.forward_api import LATEST_PROCESSED_SNAPSHOT
 from .ports.profile import ForwardConnectionProfileRecord
-from .ports.sync import CORE_MODEL_MAPPINGS, IngestionOptions, SyncDeps, get_model_mapping
+from .ports.sync import CORE_MODEL_MAPPINGS, IngestionOptions, SyncDeps
 from .sync import (
     build_connection_settings,
     build_ingestion_request,
@@ -133,7 +134,7 @@ def _save_profile_record(
     *,
     manager=None,
 ) -> ForwardConnectionProfileRecord | None:
-    return save_profile_record(
+    return save_run_history(
         record, manager=manager or getattr(ForwardConnectionProfile, "objects", None)
     )
 
@@ -233,7 +234,13 @@ class ForwardInventoryDataSource(DataSource):  # pylint: disable=too-many-instan
     time_limit = 0
     task_queues: tuple[str, ...] = ()
 
-    base_url = StringVar(default="https://fwd.app", description="Forward API URL.")
+    base_url = StringVar(
+        default="",
+        required=False,
+        description=(
+            "Forward API URL; blank uses the selected profile. A different URL needs the password."
+        ),
+    )
     username = StringVar(required=False, description="Forward username.")
     password = StringVar(required=False, description="Forward password.")
     network_id = StringVar(required=False, description="Forward network ID.")
@@ -542,7 +549,7 @@ class ForwardInventoryDataSource(DataSource):  # pylint: disable=too-many-instan
         if not model_slug:
             return None
         try:
-            return get_model_mapping(model_slug)
+            return sync_policies().model_mapping(model_slug)
         except Exception:
             pass
         for mapping in CORE_MODEL_MAPPINGS:

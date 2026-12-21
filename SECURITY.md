@@ -34,6 +34,13 @@ listed in the README compatibility matrix.
   `SECRET_KEY`, masked in UI output, and redacted from support bundles. Protect
   `SECRET_KEY` like a credential; rotating it makes existing encrypted Forward
   passwords undecryptable until operators re-enter them.
+- Plugin pages and REST endpoints require a login and Nautobot object permissions on
+  connection profiles: `view` to read, `add` or `change` to save. Monitoring clients of
+  `/api/plugins/forward/health/` need a token whose user has `view`.
+- A stored profile password is only sent to the profile's stored base URL. A job input or a
+  form edit that changes the URL, or turns TLS verification off, must supply the password.
+  Job inputs apply to that run only; a run records its history on a saved profile and nothing
+  else. Permission to run the sync job implies use of every saved profile.
 - Forward API traffic goes through `forward-sdk`, which builds its `httpx` client with
   `trust_env=True`, so Nautobot process proxy variables such as `HTTP_PROXY`, `HTTPS_PROXY`,
   and `NO_PROXY` are honored.

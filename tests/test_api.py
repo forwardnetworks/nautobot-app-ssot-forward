@@ -24,7 +24,7 @@ def test_health_reports_healthy(monkeypatch):
     monkeypatch.setattr(
         api_views,
         "_summary",
-        lambda: {"profiles": [{"name": "p"}], "needs_attention_profiles": 0, "last_failure": ""},
+        lambda *_: {"profiles": [{"name": "p"}], "needs_attention_profiles": 0, "last_failure": ""},
     )
     resp = api_views.ForwardHealthAPIView().get(_fake_request())
     assert resp.data["status"] == "healthy"
@@ -36,7 +36,7 @@ def test_health_degraded_on_failure(monkeypatch):
     monkeypatch.setattr(
         api_views,
         "_summary",
-        lambda: {
+        lambda *_: {
             "profiles": [{"name": "p"}],
             "needs_attention_profiles": 0,
             "last_failure": "boom",
@@ -48,13 +48,13 @@ def test_health_degraded_on_failure(monkeypatch):
 
 
 def test_health_unconfigured_without_profiles(monkeypatch):
-    monkeypatch.setattr(api_views, "_summary", lambda: {"profiles": []})
+    monkeypatch.setattr(api_views, "_summary", lambda *_: {"profiles": []})
     resp = api_views.ForwardHealthAPIView().get(_fake_request())
     assert resp.data["status"] == "unconfigured"
 
 
 def test_support_bundle_404_when_none(monkeypatch):
-    monkeypatch.setattr(api_views, "_iter_persisted_profile_records", lambda: ())
+    monkeypatch.setattr(api_views, "_iter_persisted_profile_records", lambda *_: ())
     monkeypatch.setattr(api_views, "_select_profile_for_bundle", lambda profiles, name: None)
     resp = api_views.ForwardSupportBundleAPIView().get(_fake_request())
     assert resp.status_code == 404
@@ -65,7 +65,7 @@ def test_support_bundle_returns_bundle_and_grade(monkeypatch):
         name="primary",
         last_support_bundle_json='{"failure_classification":"clean","row_count":5,"diff_summary":{"create":5}}',
     )
-    monkeypatch.setattr(api_views, "_iter_persisted_profile_records", lambda: (profile,))
+    monkeypatch.setattr(api_views, "_iter_persisted_profile_records", lambda *_: (profile,))
     monkeypatch.setattr(api_views, "_select_profile_for_bundle", lambda profiles, name: profile)
     resp = api_views.ForwardSupportBundleAPIView().get(_fake_request())
     assert resp.data["profile"] == "primary"

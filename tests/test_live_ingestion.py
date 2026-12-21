@@ -20,6 +20,7 @@ from forward_nautobot.integrations.forward.models import (
 from forward_nautobot.integrations.forward.queries import read_bundled_query_execution_source
 from forward_nautobot.integrations.forward.registry import get_model_mapping, get_model_mappings
 from forward_nautobot.integrations.forward.support import build_support_bundle
+from forward_nautobot.integrations.forward.sync_policies import DomainSyncPolicies
 
 try:
     from forward_nautobot.integrations.forward.client import ForwardClient
@@ -349,12 +350,12 @@ def test_live_device_ingestion_contract():
     assert first_row["vendor"]
     assert first_row["platform"]
 
-    adapter = ForwardSourceAdapter(model_names=("devices",))
+    adapter = ForwardSourceAdapter(policies=DomainSyncPolicies(), model_names=("devices",))
     loaded = adapter.load_rows("devices", rows)
     assert adapter.count("devices") == len(rows)
     assert loaded[0].fields == first_row
 
-    target = NautobotTargetAdapter(model_names=("devices",))
+    target = NautobotTargetAdapter(policies=DomainSyncPolicies(), model_names=("devices",))
     planned = target.plan_rows("devices", rows)
     assert target.count("devices") == len(rows)
     assert planned[0].fields == first_row
@@ -404,12 +405,12 @@ def test_live_device_ingestion_contract_via_async_execution():
     assert first_row["vendor"]
     assert first_row["platform"]
 
-    adapter = ForwardSourceAdapter(model_names=("devices",))
+    adapter = ForwardSourceAdapter(policies=DomainSyncPolicies(), model_names=("devices",))
     loaded = adapter.load_rows("devices", rows)
     assert adapter.count("devices") == len(rows)
     assert loaded[0].fields == first_row
 
-    target = NautobotTargetAdapter(model_names=("devices",))
+    target = NautobotTargetAdapter(policies=DomainSyncPolicies(), model_names=("devices",))
     planned = target.plan_rows("devices", rows)
     assert target.count("devices") == len(rows)
     assert planned[0].fields == first_row
@@ -454,12 +455,12 @@ def test_live_location_ingestion_contract():
     assert set(first_row) == {"name", "city", "country", "scope_devices"}
     assert first_row["name"]
 
-    adapter = ForwardSourceAdapter(model_names=("locations",))
+    adapter = ForwardSourceAdapter(policies=DomainSyncPolicies(), model_names=("locations",))
     loaded = adapter.load_rows("locations", rows)
     assert adapter.count("locations") == len(rows)
     assert loaded[0].fields == first_row
 
-    target = NautobotTargetAdapter(model_names=("locations",))
+    target = NautobotTargetAdapter(policies=DomainSyncPolicies(), model_names=("locations",))
     planned = target.plan_rows("locations", rows)
     assert target.count("locations") == len(rows)
     assert planned[0].fields == first_row
@@ -478,12 +479,12 @@ def test_live_platform_ingestion_contract():
     assert set(first_row) == {"name", "manufacturer", "scope_devices"}
     assert first_row["name"]
 
-    adapter = ForwardSourceAdapter(model_names=("platforms",))
+    adapter = ForwardSourceAdapter(policies=DomainSyncPolicies(), model_names=("platforms",))
     loaded = adapter.load_rows("platforms", rows)
     assert adapter.count("platforms") == len(rows)
     assert loaded[0].fields == first_row
 
-    target = NautobotTargetAdapter(model_names=("platforms",))
+    target = NautobotTargetAdapter(policies=DomainSyncPolicies(), model_names=("platforms",))
     planned = target.plan_rows("platforms", rows)
     assert target.count("platforms") == len(rows)
     assert planned[0].fields == first_row
@@ -502,12 +503,12 @@ def test_live_device_type_ingestion_contract():
     assert set(first_row) == {"manufacturer", "name", "color", "scope_devices"}
     assert first_row["name"]
 
-    adapter = ForwardSourceAdapter(model_names=("device_types",))
+    adapter = ForwardSourceAdapter(policies=DomainSyncPolicies(), model_names=("device_types",))
     loaded = adapter.load_rows("device_types", rows)
     assert adapter.count("device_types") == len(rows)
     assert loaded[0].fields == first_row
 
-    target = NautobotTargetAdapter(model_names=("device_types",))
+    target = NautobotTargetAdapter(policies=DomainSyncPolicies(), model_names=("device_types",))
     planned = target.plan_rows("device_types", rows)
     assert target.count("device_types") == len(rows)
     assert planned[0].fields == first_row
@@ -585,12 +586,12 @@ def test_live_additional_ingestion_contracts(filename, model_slug, expected_keys
         pytest.skip("live Forward snapshot has no module rows for this tranche")
     first_row = _assert_contract_row(rows, expected_keys)
 
-    source = ForwardSourceAdapter(model_names=(model_slug,))
+    source = ForwardSourceAdapter(policies=DomainSyncPolicies(), model_names=(model_slug,))
     loaded = source.load_rows(model_slug, rows)
     assert source.count(model_slug) == len(rows)
     assert loaded[0].fields == first_row
 
-    target = NautobotTargetAdapter(model_names=(model_slug,))
+    target = NautobotTargetAdapter(policies=DomainSyncPolicies(), model_names=(model_slug,))
     planned = target.plan_rows(model_slug, rows)
     assert target.count(model_slug) == len(rows)
     assert planned[0].fields == first_row

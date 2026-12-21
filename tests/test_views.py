@@ -248,7 +248,7 @@ def test_support_bundle_download_serves_persisted_bundle(monkeypatch):
         name="primary", is_default=True, last_support_bundle_json='{"ok":true}'
     )
     other = ForwardConnectionProfileRecord(name="secondary", last_support_bundle_json='{"x":1}')
-    monkeypatch.setattr(views, "_iter_persisted_profile_records", lambda: (default, other))
+    monkeypatch.setattr(views, "_iter_persisted_profile_records", lambda *_: (default, other))
 
     response = views.ForwardSupportBundleDownloadView().get(request=SimpleNamespace(GET={}))
     assert response.status_code == 200
@@ -262,6 +262,6 @@ def test_support_bundle_download_serves_persisted_bundle(monkeypatch):
 
 
 def test_support_bundle_download_404_when_no_bundle(monkeypatch):
-    monkeypatch.setattr(views, "_iter_persisted_profile_records", lambda: ())
+    monkeypatch.setattr(views, "_iter_persisted_profile_records", lambda *_: ())
     response = views.ForwardSupportBundleDownloadView().get(request=SimpleNamespace(GET={}))
     assert response.status_code == 404

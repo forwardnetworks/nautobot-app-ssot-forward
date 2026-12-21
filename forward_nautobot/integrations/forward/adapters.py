@@ -135,7 +135,7 @@ from .ports.sync import (
     ForwardLoadedRecord,
     ForwardModelMapping,
     ForwardPlannedWrite,
-    get_model_mappings,
+    SyncPolicies,
 )
 
 
@@ -185,10 +185,12 @@ class ForwardSourceAdapter(Adapter):
         model_names: tuple[str, ...] | list[str] | None = None,
         *,
         use_defaults: bool = True,
+        policies: SyncPolicies,
     ):
         super().__init__(name="forward_source")
+        self._policies = policies
         self.model_mappings: tuple[ForwardModelMapping, ...] = (
-            get_model_mappings(model_names) if use_defaults else ()
+            policies.model_mappings(model_names) if use_defaults else ()
         )
         self._mapping_by_slug = {mapping.slug: mapping for mapping in CORE_MODEL_MAPPINGS}
         self.records: dict[str, dict[str, ForwardLoadedRecord]] = {
@@ -246,7 +248,7 @@ class ForwardSourceAdapter(Adapter):
 
     def slice_for_model(self, model_slug: str) -> ForwardSourceAdapter:
         mapping = self._get_mapping(model_slug)
-        slice_adapter = ForwardSourceAdapter(model_names=(mapping.slug,))
+        slice_adapter = ForwardSourceAdapter(model_names=(mapping.slug,), policies=self._policies)
         slice_rows = tuple(
             dict(record.fields) for record in self.records.get(mapping.slug, {}).values()
         )
@@ -293,10 +295,12 @@ class NautobotTargetAdapter(Adapter):
         model_names: tuple[str, ...] | list[str] | None = None,
         *,
         use_defaults: bool = True,
+        policies: SyncPolicies,
     ):
         super().__init__(name="nautobot_target")
+        self._policies = policies
         self.model_mappings: tuple[ForwardModelMapping, ...] = (
-            get_model_mappings(model_names) if use_defaults else ()
+            policies.model_mappings(model_names) if use_defaults else ()
         )
         self._mapping_by_slug = {mapping.slug: mapping for mapping in CORE_MODEL_MAPPINGS}
         self.loaded_records: dict[str, dict[str, ForwardPlannedWrite]] = {
@@ -589,7 +593,7 @@ class NautobotTargetAdapter(Adapter):
 
     def slice_for_model(self, model_slug: str) -> NautobotTargetAdapter:
         mapping = self._get_mapping(model_slug)
-        slice_adapter = NautobotTargetAdapter(model_names=(mapping.slug,))
+        slice_adapter = NautobotTargetAdapter(model_names=(mapping.slug,), policies=self._policies)
         slice_rows = tuple(
             dict(record.fields) for record in self.loaded_records.get(mapping.slug, {}).values()
         )

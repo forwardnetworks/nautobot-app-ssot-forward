@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import pytest
 
+from forward_nautobot.integrations.forward.sync_policies import DomainSyncPolicies
+
 try:
     from forward_nautobot.integrations.forward.adapters import (
         ForwardSourceAdapter,
@@ -18,9 +20,9 @@ pytestmark = pytest.mark.skipif(not _HAVE_DEPS, reason="write-path deps (diffsyn
 
 
 def _plan_for(source_row, target_row):
-    source = ForwardSourceAdapter()
+    source = ForwardSourceAdapter(policies=DomainSyncPolicies())
     source.load_rows("devices", [source_row])
-    target = NautobotTargetAdapter()
+    target = NautobotTargetAdapter(policies=DomainSyncPolicies())
     target.load_rows("devices", [target_row])
     return ForwardWritePlanner().plan(source, target)
 

@@ -2,12 +2,13 @@ from forward_nautobot.integrations.forward.adapters import (
     ForwardSourceAdapter,
     NautobotTargetAdapter,
 )
+from forward_nautobot.integrations.forward.sync_policies import DomainSyncPolicies
 from forward_nautobot.integrations.forward.write_path import ForwardWritePlanner
 
 
 def test_write_planner_surfaces_create_intent_for_raw_rows():
-    source = ForwardSourceAdapter(model_names=("devices",))
-    target = NautobotTargetAdapter(model_names=("devices",))
+    source = ForwardSourceAdapter(policies=DomainSyncPolicies(), model_names=("devices",))
+    target = NautobotTargetAdapter(policies=DomainSyncPolicies(), model_names=("devices",))
     rows = [
         {
             "name": "device-1",

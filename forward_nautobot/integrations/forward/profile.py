@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from .exceptions import ForwardConfigurationError
 from .models import LATEST_PROCESSED_SNAPSHOT, ForwardConnectionSettings
 
 DELETE_POLICIES: tuple[str, ...] = ("ignore", "mark_inactive", "delete")
@@ -33,6 +34,24 @@ def _coerce_models(value: Any) -> tuple[str, ...]:
     else:
         items = str(value or "").split(",")
     return tuple(str(item).strip() for item in items if str(item).strip())
+
+
+def _require_password_for_new_destination(
+    data: Mapping[str, Any], existing: ForwardConnectionProfileRecord
+) -> None:
+    """A stored password only ever goes to the stored base URL, over verified TLS if stored so."""
+    if not existing.password or str(data.get("password") or "").strip():
+        return
+    base_url = str(data.get("base_url") or "").strip()
+    moved = bool(base_url) and not existing.sends_to(base_url)
+    unverified = (
+        existing.verify_tls and "verify_tls" in data and not _coerce_bool(data.get("verify_tls"))
+    )
+    if moved or unverified:
+        raise ForwardConfigurationError(
+            "Changing the base URL or turning off TLS verification needs the password too: "
+            "the stored password is only sent to the stored base URL."
+        )
 
 
 def coerce_sync_mode(value: Any) -> str:
@@ -163,6 +182,15 @@ class ForwardConnectionProfileRecord:
     last_snapshot_id: str = ""
     last_scope_fingerprint: str = ""
 
+    def sends_to(self, base_url: str) -> bool:
+        """Whether ``base_url`` names this record's server (only a trailing slash is ignored)."""
+        mine, theirs = (str(url or "").strip().rstrip("/") for url in (self.base_url, base_url))
+        return mine == theirs
+
+    def __post_init__(self) -> None:
+        # A record always carries a known sync mode; an unknown or blank one means "network".
+        self.sync_mode = coerce_sync_mode(self.sync_mode)
+
     @classmethod
     def from_mapping(
         cls,
@@ -172,10 +200,14 @@ class ForwardConnectionProfileRecord:
         existing: ForwardConnectionProfileRecord | None = None,
     ) -> ForwardConnectionProfileRecord:
         existing = existing or None
+        if existing is not None:
+            _require_password_for_new_destination(data, existing)
         base = existing.as_dict() if existing is not None else {}
         name = str(data.get("name") or base.get("name") or default_name).strip() or default_name
+        # Strip before falling back: a whitespace-only input is blank, so the profile's URL holds.
         base_url = (
-            str(data.get("base_url") or base.get("base_url") or "https://fwd.app").strip()
+            str(data.get("base_url") or "").strip()
+            or str(base.get("base_url") or "").strip()
             or "https://fwd.app"
         )
         username = str(data.get("username") or base.get("username") or "").strip()

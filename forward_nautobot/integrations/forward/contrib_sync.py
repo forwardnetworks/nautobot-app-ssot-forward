@@ -30,13 +30,14 @@ from collections.abc import Mapping
 from typing import Annotated, Any
 
 from . import managed
+from .ports.forward_api import ForwardApi
 from .ports.sync import (
     CORE_MODEL_MAPPINGS,
     DeleteControls,
-    allowed_models,
-    build_delete_audit,
-    evaluate_adapter_deletes,
-    normalize_location_key,
+    ForwardClientError,
+    ForwardQuerySpec,
+    LocationCanonicalizer,
+    SyncPolicies,
 )
 
 
@@ -70,7 +71,7 @@ def _mark_inactive_modelnames(target) -> set[str]:
     return names
 
 
-def _govern_deletes(source, target, *, allow_delete, controls):
+def _govern_deletes(source, target, *, allow_delete, controls, policies: SyncPolicies):
     """Evaluate per-model delete gates, set ``target.delete_allowed_models`` for the
     delete mixin to consult, and return an audit record for the run summary."""
     # Independent of allow_delete: marking inactive is not a delete, and the
@@ -81,17 +82,11 @@ def _govern_deletes(source, target, *, allow_delete, controls):
         return {"allow_delete": False}
     controls = controls or DeleteControls()
     model_names = list(getattr(target, "top_level", []) or [])
-    decisions = evaluate_adapter_deletes(
-        source, target, model_names, max_fraction=controls.max_fraction, override=controls.override
+    allowed, audit = policies.govern_deletes(
+        source, target, model_names, controls=controls, at=_now_iso()
     )
-    target.delete_allowed_models = allowed_models(decisions)
-    return build_delete_audit(
-        decisions,
-        allow_delete=True,
-        user=controls.user,
-        override_reason=controls.override_reason,
-        at=_now_iso(),
-    )
+    target.delete_allowed_models = allowed
+    return audit
 
 
 def _namespace_for_vrf(vrf: str) -> str:
@@ -320,34 +315,6 @@ class _ForwardContribDeleteMixin:
                 return self
 
         return super().delete()
-
-
-class LocationCanonicalizer:
-    """Map raw Forward location strings to one canonical name per physical site.
-
-    Formatting variants ("...30TH ST..." vs "...30TH STREET...") share a
-    normalized key; the first-seen raw name for a key wins and is reused for the
-    Location and for every device that references any variant of that site, so
-    contrib's FK-by-lookup resolves consistently.
-    """
-
-    def __init__(self) -> None:
-        self._by_key: dict[str, str] = {}
-
-    def add(self, raw: str) -> None:
-        name = str(raw or "").strip()
-        key = normalize_location_key(name)
-        if key and key not in self._by_key:
-            self._by_key[key] = name
-
-    def canonical(self, raw: str) -> str:
-        name = str(raw or "").strip()
-        key = normalize_location_key(name)
-        return self._by_key.get(key, name)
-
-    @property
-    def names(self) -> list[str]:
-        return list(self._by_key.values())
 
 
 if CONTRIB_AVAILABLE:
@@ -1331,6 +1298,7 @@ def run_contrib_core_sync(
     allow_delete: bool = False,
     delete_controls: DeleteControls | None = None,
     job: Any | None = None,
+    policies: SyncPolicies,
 ) -> dict[str, int]:
     """Sync locations + the device FK chain (+ interfaces) into Nautobot via
     contrib CRUD. Returns the diffsync summary; dryrun computes without applying.
@@ -1349,7 +1317,7 @@ def run_contrib_core_sync(
 
     # Canonical location set = union of the locations slice and every location a
     # device references, so each device's FK target exists.
-    canon = LocationCanonicalizer()
+    canon = policies.location_canonicalizer()
     for row in location_rows:
         canon.add(row.get("name") or "")
     for row in device_rows:
@@ -1373,7 +1341,9 @@ def run_contrib_core_sync(
     source.load()
     diff = source.diff_to(target)
     summary = dict(diff.summary())
-    audit = _govern_deletes(source, target, allow_delete=allow_delete, controls=delete_controls)
+    audit = _govern_deletes(
+        source, target, allow_delete=allow_delete, controls=delete_controls, policies=policies
+    )
     if not dryrun:
         source.sync_to(target)
     summary["delete_governance"] = audit
@@ -1420,6 +1390,7 @@ def run_contrib_extended_sync(
     allow_delete: bool = False,
     delete_controls: DeleteControls | None = None,
     job: Any | None = None,
+    policies: SyncPolicies,
 ) -> dict[str, int]:
     """Sync IPAM (VRF/VLAN/Prefix/IPAddress) + inventory items into Nautobot via
     contrib CRUD. Devices must already exist (run the core sync first). Returns the
@@ -1448,7 +1419,9 @@ def run_contrib_extended_sync(
     source.load()
     diff = source.diff_to(target)
     summary = dict(diff.summary())
-    audit = _govern_deletes(source, target, allow_delete=allow_delete, controls=delete_controls)
+    audit = _govern_deletes(
+        source, target, allow_delete=allow_delete, controls=delete_controls, policies=policies
+    )
     if not dryrun:
         source.sync_to(target)
         # Post-pass: bind IPs to their interfaces + set device primary IPs. contrib
@@ -1601,6 +1574,7 @@ def run_contrib_cloud_sync(
     allow_delete: bool = False,
     delete_controls: DeleteControls | None = None,
     job: Any | None = None,
+    policies: SyncPolicies,
 ) -> dict[str, int]:
     """Sync Forward cloud accounts / networks / services into Nautobot's cloud app
     via contrib CRUD. Returns the diffsync summary; dryrun computes without applying."""
@@ -1628,7 +1602,9 @@ def run_contrib_cloud_sync(
     source.load()
     diff = source.diff_to(target)
     summary = _cloud_summary_with_delete_safety(dict(diff.summary()), allow_delete=allow_delete)
-    audit = _govern_deletes(source, target, allow_delete=allow_delete, controls=delete_controls)
+    audit = _govern_deletes(
+        source, target, allow_delete=allow_delete, controls=delete_controls, policies=policies
+    )
     if not dryrun:
         sync_flags = DiffSyncFlags.NONE if allow_delete else DiffSyncFlags.SKIP_UNMATCHED_DST
         # Recalculate with the apply flags: a precomputed unflagged diff retains
@@ -1757,19 +1733,21 @@ def _cables_in_scope(cable_rows, selected_devices):
     ]
 
 
-def _cloud_query_rows(client, network_id, snapshot_id, query_file, *, parameters=None):
+def _cloud_query_rows(
+    client: ForwardApi,
+    network_id: str,
+    snapshot_id: str | None,
+    query_file: str,
+    *,
+    policies: SyncPolicies,
+    parameters: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     """Run a bundled auxiliary query by path, falling back to inline async NQE.
 
     Cloud slices are not in the model registry/planner, so they are fetched here.
     Auxiliary slices are not diff-backed, but an unpublished optional query must
     not prevent the rest of the plugin from running.
     """
-    from .ports.sync import (
-        ForwardClientError,
-        ForwardQuerySpec,
-        read_bundled_query_execution_source,
-    )
-
     # fetch_all so large tenants are not silently truncated to one page; the
     # error propagates (a real API/permission failure must not look like
     # "no cloud" — that's the caller's distinction to make).
@@ -1787,7 +1765,7 @@ def _cloud_query_rows(client, network_id, snapshot_id, query_file, *, parameters
     except ForwardClientError:
         return client.run_nqe_query(
             query_spec=ForwardQuerySpec(
-                query_text=read_bundled_query_execution_source(query_file),
+                query_text=policies.query_execution_source(query_file),
                 parameters=dict(parameters or {}),
             ),
             network_id=network_id,
@@ -1854,7 +1832,7 @@ def run_contrib_full_sync(
     source_records: dict[str, Any],
     profile,
     dryrun: bool,
-    client=None,
+    client: ForwardApi | None = None,
     network_id: str = "",
     snapshot_id: str | None = None,
     include_cloud: bool = True,
@@ -1863,6 +1841,7 @@ def run_contrib_full_sync(
     filtered_scope: bool = False,
     delete_controls: DeleteControls | None = None,
     job: Any | None = None,
+    policies: SyncPolicies,
 ) -> dict[str, dict[str, int]]:
     """Drive the whole Forward->Nautobot import through contrib CRUD.
 
@@ -1890,6 +1869,7 @@ def run_contrib_full_sync(
         allow_delete=allow_delete,
         delete_controls=delete_controls,
         job=job,
+        policies=policies,
         **defaults,
     )
     try:
@@ -1904,6 +1884,7 @@ def run_contrib_full_sync(
             allow_delete=allow_delete,
             delete_controls=delete_controls,
             job=job,
+            policies=policies,
         )
     except Exception as exc:
         # The core sync above already applied its changes, deletes included. Hand
@@ -1927,7 +1908,9 @@ def run_contrib_full_sync(
                 # The query takes no parameters (Forward rejects them with HTTP 400),
                 # so the scope is applied here, on the rows.
                 cable_rows = _cables_in_scope(
-                    _cloud_query_rows(client, network_id, snapshot_id, "forward_cables.nqe"),
+                    _cloud_query_rows(
+                        client, network_id, snapshot_id, "forward_cables.nqe", policies=policies
+                    ),
                     device_names if filtered_scope else None,
                 )
             summaries["cables"] = run_contrib_cable_sync(
@@ -1941,21 +1924,30 @@ def run_contrib_full_sync(
         # aborting the whole run. An empty result (no cloud accounts) is normal.
         try:
             account_rows = _cloud_query_rows(
-                client, network_id, snapshot_id, "forward_cloud_accounts.nqe"
+                client, network_id, snapshot_id, "forward_cloud_accounts.nqe", policies=policies
             )
             if account_rows:
                 summaries["cloud"] = run_contrib_cloud_sync(
                     account_rows=account_rows,
                     network_rows=_cloud_query_rows(
-                        client, network_id, snapshot_id, "forward_cloud_networks.nqe"
+                        client,
+                        network_id,
+                        snapshot_id,
+                        "forward_cloud_networks.nqe",
+                        policies=policies,
                     ),
                     service_rows=_cloud_query_rows(
-                        client, network_id, snapshot_id, "forward_cloud_services.nqe"
+                        client,
+                        network_id,
+                        snapshot_id,
+                        "forward_cloud_services.nqe",
+                        policies=policies,
                     ),
                     dryrun=dryrun,
                     allow_delete=allow_delete,
                     delete_controls=delete_controls,
                     job=job,
+                    policies=policies,
                 )
             else:
                 summaries["cloud"] = {"skipped": "no cloud accounts"}

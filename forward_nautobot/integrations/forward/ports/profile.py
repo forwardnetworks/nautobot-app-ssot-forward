@@ -12,8 +12,6 @@ from ..profile import (
     ForwardConnectionProfileRecord,
     ForwardPluginConfiguration,
     ForwardProfileStatus,
-    build_sync_scope_fingerprint,
-    coerce_sync_mode,
 )
 
 
@@ -35,6 +33,4 @@ __all__ = [
     "ForwardPluginConfiguration",
     "ForwardProfileStatus",
     "ProfileStore",
-    "build_sync_scope_fingerprint",
-    "coerce_sync_mode",
 ]

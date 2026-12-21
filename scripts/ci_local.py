@@ -61,6 +61,7 @@ def _gates(*, fast: bool, sensitive: bool) -> list[tuple[str, list[str]]]:
         gates += [
             ("build", [PY, "-m", "build"]),
             ("wheel-contents", [PY, "scripts/check_wheel_contents.py"]),
+            ("sdist-contents", [PY, "scripts/check_sdist_contents.py"]),
             ("twine-check", [PY, "-m", "twine", "check", *_distribution_paths()]),
             (
                 "installed-wheel",

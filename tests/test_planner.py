@@ -2,10 +2,8 @@ from __future__ import annotations
 
 import forward_nautobot.integrations.forward.adapters as adapters
 from forward_nautobot.integrations.forward.models import ForwardConnectionSettings
-from forward_nautobot.models import (
-    ForwardConnectionProfileRecord,
-    build_sync_scope_fingerprint,
-)
+from forward_nautobot.integrations.forward.profile import build_sync_scope_fingerprint
+from forward_nautobot.models import ForwardConnectionProfileRecord
 
 try:
     from forward_nautobot.composition_root import sync_adapters

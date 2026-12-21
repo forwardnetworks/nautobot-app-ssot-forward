@@ -1,8 +1,9 @@
 """Sync port: the source and target stores the planners read, and the adapters that build them.
 
 ``adapters.ForwardSourceAdapter`` and ``adapters.NautobotTargetAdapter`` implement the stores;
-``contrib_sync`` implements the writer. The domain names re-exported here are the ones those
-adapters use to build and govern their records.
+``contrib_sync`` implements the writer. Ports re-export types, exceptions and
+constants only; the domain behaviour the adapters apply reaches them as a ``SyncPolicies``
+object from the composition root.
 """
 
 from __future__ import annotations
@@ -11,23 +12,39 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from ..delete_policy import (
-    DeleteControls,
-    allowed_models,
-    build_delete_audit,
-    evaluate_adapter_deletes,
-)
+from ..delete_policy import DeleteControls
 from ..exceptions import ForwardClientError
 from ..models import ForwardLoadedRecord, ForwardPlannedWrite, ForwardQuerySpec
-from ..normalize import normalize_location_key
-from ..queries import read_bundled_query_execution_source
+from ..normalize import LocationCanonicalizer
 from ..registry import (
     CORE_MODEL_MAPPINGS,
     CORE_MODEL_SLUGS,
     ForwardModelMapping,
-    get_model_mapping,
-    get_model_mappings,
 )
+
+
+class SyncPolicies(Protocol):
+    """The domain behaviour the sync adapters apply, injected by the composition root."""
+
+    def model_mappings(
+        self, model_names: tuple[str, ...] | list[str] | None = None
+    ) -> tuple[ForwardModelMapping, ...]: ...
+
+    def model_mapping(self, slug: str) -> ForwardModelMapping: ...
+
+    def location_canonicalizer(self) -> LocationCanonicalizer: ...
+
+    def query_execution_source(self, query_file: str) -> str: ...
+
+    def govern_deletes(
+        self,
+        source: Any,
+        target: Any,
+        model_names: Iterable[str],
+        *,
+        controls: DeleteControls,
+        at: str,
+    ) -> tuple[set[str], dict[str, Any]]: ...
 
 
 class SourceStore(Protocol):
@@ -119,16 +136,11 @@ __all__ = [
     "ForwardPlannedWrite",
     "ForwardQuerySpec",
     "IngestionOptions",
+    "LocationCanonicalizer",
     "OverrideRecorder",
     "SourceStore",
-    "SyncDeps",
     "SyncAdapters",
+    "SyncDeps",
+    "SyncPolicies",
     "TargetStore",
-    "allowed_models",
-    "build_delete_audit",
-    "evaluate_adapter_deletes",
-    "get_model_mapping",
-    "get_model_mappings",
-    "normalize_location_key",
-    "read_bundled_query_execution_source",
 ]

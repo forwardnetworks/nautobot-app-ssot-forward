@@ -68,3 +68,31 @@ def normalize_location_key(value: str) -> str:
     tokens = _WORD_RE.findall(text)
     canonical = [_STREET_SUFFIXES.get(tok, tok) for tok in tokens]
     return " ".join(canonical)
+
+
+class LocationCanonicalizer:
+    """Map raw Forward location strings to one canonical name per physical site.
+
+    Formatting variants ("...30TH ST..." vs "...30TH STREET...") share a
+    normalized key; the first-seen raw name for a key wins and is reused for the
+    Location and for every device that references any variant of that site, so
+    contrib's FK-by-lookup resolves consistently.
+    """
+
+    def __init__(self) -> None:
+        self._by_key: dict[str, str] = {}
+
+    def add(self, raw: str) -> None:
+        name = str(raw or "").strip()
+        key = normalize_location_key(name)
+        if key and key not in self._by_key:
+            self._by_key[key] = name
+
+    def canonical(self, raw: str) -> str:
+        name = str(raw or "").strip()
+        key = normalize_location_key(name)
+        return self._by_key.get(key, name)
+
+    @property
+    def names(self) -> list[str]:
+        return list(self._by_key.values())

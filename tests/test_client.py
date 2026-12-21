@@ -52,11 +52,32 @@ def _mock_transport():
         if path == "/api/networks":
             # Forward always sends orgId on a network; confirmed against a live
             # account. The earlier fixture omitting it was the outlier.
-            return httpx.Response(200, json=[{"id": "net-1", "name": "Primary", "orgId": "org-1"}])
+            # forward-sdk 26.12.0 also requires creator/creatorId here, and
+            # isDraft/processingTrigger/advancedReachabilityState/createdAt on a
+            # snapshot and snapshotId on an NQE result: Forward 26.12 sends them.
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "net-1",
+                        "name": "Primary",
+                        "orgId": "org-1",
+                        "creator": "alice",
+                        "creatorId": "user-1",
+                    }
+                ],
+            )
         if path == "/api/networks/net-1/snapshots/latestProcessed":
             return httpx.Response(
                 200,
-                json={"id": "snap-2", "state": "processed"},
+                json={
+                    "id": "snap-2",
+                    "state": "processed",
+                    "createdAt": "2026-06-10T00:00:00Z",
+                    "isDraft": False,
+                    "processingTrigger": "COLLECTION",
+                    "advancedReachabilityState": "PROCESSED",
+                },
             )
         if path == "/api/networks/net-1/snapshots":
             snapshots = [
@@ -64,11 +85,17 @@ def _mock_transport():
                     "id": "snap-1",
                     "state": "archived",
                     "createdAt": "2026-06-09T00:00:00Z",
+                    "isDraft": False,
+                    "processingTrigger": "COLLECTION",
+                    "advancedReachabilityState": "PROCESSED",
                 },
                 {
                     "id": "snap-2",
                     "state": "processed",
                     "createdAt": "2026-06-10T00:00:00Z",
+                    "isDraft": False,
+                    "processingTrigger": "COLLECTION",
+                    "advancedReachabilityState": "PROCESSED",
                     "processedAt": "2026-06-10T00:00:00Z",
                 },
             ]
@@ -134,6 +161,7 @@ def _mock_transport():
             return httpx.Response(
                 200,
                 json={
+                    "snapshotId": "snap-2",
                     "items": [
                         {
                             "id": "r1",
@@ -159,6 +187,7 @@ def _mock_transport():
             return httpx.Response(
                 200,
                 json={
+                    "snapshotId": "snap-2",
                     "items": [
                         {
                             "id": "location-row",
@@ -174,6 +203,7 @@ def _mock_transport():
             return httpx.Response(
                 200,
                 json={
+                    "snapshotId": "snap-2",
                     "items": [
                         {
                             "id": "inline-r1",
@@ -270,7 +300,17 @@ def test_client_normalizes_query_path_when_resolving():
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path == "/api/networks/net-1/snapshots/latestProcessed":
-            return httpx.Response(200, json={"id": "snap-2", "state": "processed"})
+            return httpx.Response(
+                200,
+                json={
+                    "id": "snap-2",
+                    "state": "processed",
+                    "createdAt": "2026-06-10T00:00:00Z",
+                    "isDraft": False,
+                    "processingTrigger": "COLLECTION",
+                    "advancedReachabilityState": "PROCESSED",
+                },
+            )
         if path == "/api/nqe/repos/org/commits/head/queries":
             calls["lookup_calls"] += 1
             path_param = request.url.params.get("path")
@@ -298,7 +338,9 @@ def test_client_normalizes_query_path_when_resolving():
                 },
             )
         if path == "/api/networks/net-1/nqe-executions/execution-query-123/result":
-            return httpx.Response(200, json={"items": [], "totalNumItems": 0})
+            return httpx.Response(
+                200, json={"snapshotId": "snap-2", "items": [], "totalNumItems": 0}
+            )
         raise AssertionError(f"unexpected path: {path}")
 
     client = ForwardClient(
@@ -328,7 +370,17 @@ def test_client_caches_query_resolution_for_repeated_runs():
         path = request.url.path
         if path == "/api/networks/net-1/snapshots/latestProcessed":
             calls["snapshot_lookups"] += 1
-            return httpx.Response(200, json={"id": "snap-2", "state": "processed"})
+            return httpx.Response(
+                200,
+                json={
+                    "id": "snap-2",
+                    "state": "processed",
+                    "createdAt": "2026-06-10T00:00:00Z",
+                    "isDraft": False,
+                    "processingTrigger": "COLLECTION",
+                    "advancedReachabilityState": "PROCESSED",
+                },
+            )
         if path == "/api/nqe/repos/org/commits/head/queries":
             calls["query_lookups"] += 1
             return httpx.Response(
@@ -362,6 +414,7 @@ def test_client_caches_query_resolution_for_repeated_runs():
             return httpx.Response(
                 200,
                 json={
+                    "snapshotId": "snap-2",
                     "items": [{"id": "r1"}],
                     "totalNumItems": 1,
                 },
@@ -479,12 +532,16 @@ def test_client_binds_multiple_query_paths_from_one_repository_index():
         if path == "/api/networks/net-1/nqe-executions/execution-devices/result":
             return httpx.Response(
                 200,
-                json={"items": [{"id": "device-row"}], "totalNumItems": 1},
+                json={"snapshotId": "snap-2", "items": [{"id": "device-row"}], "totalNumItems": 1},
             )
         if path == "/api/networks/net-1/nqe-executions/execution-locations/result":
             return httpx.Response(
                 200,
-                json={"items": [{"id": "location-row"}], "totalNumItems": 1},
+                json={
+                    "snapshotId": "snap-2",
+                    "items": [{"id": "location-row"}],
+                    "totalNumItems": 1,
+                },
             )
         raise AssertionError(f"unexpected path: {path}")
 
@@ -520,7 +577,17 @@ def test_client_rejects_auth_failures_without_retry():
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path == "/api/networks/net-1/snapshots/latestProcessed":
-            return httpx.Response(200, json={"id": "snap-2", "state": "processed"})
+            return httpx.Response(
+                200,
+                json={
+                    "id": "snap-2",
+                    "state": "processed",
+                    "createdAt": "2026-06-10T00:00:00Z",
+                    "isDraft": False,
+                    "processingTrigger": "COLLECTION",
+                    "advancedReachabilityState": "PROCESSED",
+                },
+            )
         if path == "/api/networks/net-1/nqe-executions":
             calls["nqe_runs"] += 1
             return httpx.Response(401, text="unauthorized")
@@ -726,7 +793,18 @@ def test_counters_track_attempts_retries_and_429():
             calls["n"] += 1
             if calls["n"] == 1:
                 return httpx.Response(429, json={"error": "slow down"})
-            return httpx.Response(200, json=[{"id": "net-1", "name": "n", "orgId": "org-1"}])
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": "net-1",
+                        "name": "n",
+                        "orgId": "org-1",
+                        "creator": "alice",
+                        "creatorId": "user-1",
+                    }
+                ],
+            )
         raise AssertionError(f"unexpected path: {request.url.path}")
 
     client = ForwardClient(
@@ -753,14 +831,30 @@ def test_counters_count_nqe_query_calls():
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path
         if path == "/api/networks/net-1/snapshots":
-            return httpx.Response(200, json={"snapshots": [{"id": "snap-1", "state": "PROCESSED"}]})
+            return httpx.Response(
+                200,
+                json={
+                    "snapshots": [
+                        {
+                            "id": "snap-1",
+                            "state": "PROCESSED",
+                            "createdAt": "2026-06-09T00:00:00Z",
+                            "isDraft": False,
+                            "processingTrigger": "COLLECTION",
+                            "advancedReachabilityState": "PROCESSED",
+                        }
+                    ]
+                },
+            )
         if path == "/api/networks/net-1/nqe-executions":
             return httpx.Response(
                 200,
                 json={"executionKey": "exec-1", "status": "COMPLETED", "outcome": "OK"},
             )
         if path == "/api/networks/net-1/nqe-executions/exec-1/result":
-            return httpx.Response(200, json={"items": [], "totalNumItems": 0})
+            return httpx.Response(
+                200, json={"snapshotId": "snap-1", "items": [], "totalNumItems": 0}
+            )
         raise AssertionError(f"unexpected path: {path}")
 
     client = ForwardClient(
@@ -955,11 +1049,21 @@ def test_client_uses_snapshot_aware_nqe_commit_dry_run_and_exact_discard():
 def _snapshot_listing(state: str | None = None) -> dict:
     """A listing as Forward returns it, filtered server-side when `state` is given."""
     snapshots = [
-        {"id": "snap-1", "state": "archived", "createdAt": "2026-06-09T00:00:00Z"},
+        {
+            "id": "snap-1",
+            "state": "archived",
+            "createdAt": "2026-06-09T00:00:00Z",
+            "isDraft": False,
+            "processingTrigger": "COLLECTION",
+            "advancedReachabilityState": "PROCESSED",
+        },
         {
             "id": "snap-2",
             "state": "PROCESSED",
             "createdAt": "2026-06-10T00:00:00Z",
+            "isDraft": False,
+            "processingTrigger": "COLLECTION",
+            "advancedReachabilityState": "PROCESSED",
             "processedAt": "2026-06-10T00:00:00Z",
         },
     ]
@@ -982,7 +1086,12 @@ def test_client_async_nqe_execution_returns_rows_without_polling_a_finished_run(
             )
         if path == "/api/networks/net-1/nqe-executions/ek-1/result":
             return httpx.Response(
-                200, json={"items": [{"id": "r1"}, {"id": "r2"}], "totalNumItems": 2}
+                200,
+                json={
+                    "snapshotId": "snap-2",
+                    "items": [{"id": "r1"}, {"id": "r2"}],
+                    "totalNumItems": 2,
+                },
             )
         raise AssertionError(f"unexpected path: {path}")
 
@@ -1303,7 +1412,9 @@ def test_bounded_page_query_also_resubmits_after_a_system_error(monkeypatch):
                 },
             )
         if path == "/api/networks/net-1/nqe-executions/ek-2/result":
-            return httpx.Response(200, json={"items": [{"id": "r1"}], "totalNumItems": 1})
+            return httpx.Response(
+                200, json={"snapshotId": "snap-2", "items": [{"id": "r1"}], "totalNumItems": 1}
+            )
         raise AssertionError(f"unexpected path: {path}")
 
     rows = _nqe_retry_client(handler).run_nqe_query(

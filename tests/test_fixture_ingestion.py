@@ -10,6 +10,7 @@ from forward_nautobot.integrations.forward.adapters import (
     NautobotTargetAdapter,
 )
 from forward_nautobot.integrations.forward.registry import CORE_MODEL_MAPPINGS
+from forward_nautobot.integrations.forward.sync_policies import DomainSyncPolicies
 
 
 def _identity_key(mapping, row):
@@ -20,8 +21,8 @@ def test_fixture_ingestion_syncs_raw_rows_without_normalization():
     payload = json.loads(Path(fixture_path()).read_text(encoding="utf-8"))
     model_names = CORE_MODEL_SLUGS
 
-    source = ForwardSourceAdapter(model_names=model_names)
-    target = NautobotTargetAdapter(model_names=model_names)
+    source = ForwardSourceAdapter(policies=DomainSyncPolicies(), model_names=model_names)
+    target = NautobotTargetAdapter(policies=DomainSyncPolicies(), model_names=model_names)
 
     loaded_counts: dict[str, int] = {}
     for model_name in model_names:
@@ -58,8 +59,8 @@ def test_fixture_ingestion_round_trips_every_supported_slice_raw():
 
     for mapping in CORE_MODEL_MAPPINGS:
         rows = payload[mapping.slug]
-        source = ForwardSourceAdapter(model_names=(mapping.slug,))
-        target = NautobotTargetAdapter(model_names=(mapping.slug,))
+        source = ForwardSourceAdapter(policies=DomainSyncPolicies(), model_names=(mapping.slug,))
+        target = NautobotTargetAdapter(policies=DomainSyncPolicies(), model_names=(mapping.slug,))
 
         loaded = source.load_rows(mapping.slug, rows)
         planned = target.plan_rows(mapping.slug, rows)

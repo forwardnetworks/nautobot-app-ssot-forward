@@ -23,6 +23,8 @@ from .models import (
     ForwardDeleteOverride,
     profile_records,
     save_profile_record,
+    save_profile_record_for_user,
+    save_run_history,
 )
 
 __all__ = [
@@ -46,9 +48,19 @@ __all__ = [
     "contrib_writer",
     "run_fixture_dry_run",
     "save_profile_record",
+    "save_profile_record_for_user",
+    "save_run_history",
     "seed_profile",
     "sync_adapters",
+    "sync_policies",
 ]
+
+
+def sync_policies():
+    """The domain behaviour the sync adapters apply (``SyncPolicies``), injected here."""
+    from .integrations.forward.sync_policies import DomainSyncPolicies
+
+    return DomainSyncPolicies()
 
 
 class _DiffSyncAdapters:
@@ -57,12 +69,16 @@ class _DiffSyncAdapters:
     def source(self, *, model_names, use_defaults: bool = True):
         from .integrations.forward.adapters import ForwardSourceAdapter
 
-        return ForwardSourceAdapter(model_names=model_names, use_defaults=use_defaults)
+        return ForwardSourceAdapter(
+            model_names=model_names, use_defaults=use_defaults, policies=sync_policies()
+        )
 
     def target(self, *, model_names, use_defaults: bool = True):
         from .integrations.forward.adapters import NautobotTargetAdapter
 
-        return NautobotTargetAdapter(model_names=model_names, use_defaults=use_defaults)
+        return NautobotTargetAdapter(
+            model_names=model_names, use_defaults=use_defaults, policies=sync_policies()
+        )
 
 
 def sync_adapters() -> _DiffSyncAdapters:
@@ -122,11 +138,13 @@ class _ContribWriter:
     def run_contrib_full_sync(self, **kwargs: Any) -> dict[str, Any]:
         from .integrations.forward import contrib_sync
 
+        kwargs.setdefault("policies", sync_policies())
         return contrib_sync.run_contrib_full_sync(**kwargs)
 
     def run_contrib_cloud_sync(self, **kwargs: Any) -> dict[str, Any]:
         from .integrations.forward import contrib_sync
 
+        kwargs.setdefault("policies", sync_policies())
         return contrib_sync.run_contrib_cloud_sync(**kwargs)
 
 
@@ -180,7 +198,7 @@ def default_sync_deps():
         ingestion_planner=lambda client: ForwardIngestionPlanner(client, adapters=sync_adapters()),
         cloud_planner=ForwardCloudIngestionPlanner,
         contrib=contrib_writer(),
-        save_profile=lambda record: save_profile_record(
+        save_profile=lambda record: save_run_history(
             record, manager=getattr(ForwardConnectionProfile, "objects", None)
         ),
         record_overrides=lambda profile, plan, write_execution: record_applied_overrides(
