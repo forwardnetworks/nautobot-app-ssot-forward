@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block content %}
+    <nav aria-label="Forward pages" class="mb-16">
+        <ul class="nav flex-wrap">
+            {% url 'plugins:forward_nautobot:home' as home_url %}
+            {% url 'plugins:forward_nautobot:status' as status_url %}
+            {% url 'plugins:forward_nautobot:diagnostics' as diagnostics_url %}
+            {% url 'plugins:forward_nautobot:configuration' as configuration_url %}
+            <li class="nav-item"><a class="nav-link text-body{% if request.path == home_url %} fw-bold text-decoration-underline" aria-current="page{% endif %}" href="{{ home_url }}">Overview</a></li>
+            <li class="nav-item"><a class="nav-link text-body{% if request.path == status_url %} fw-bold text-decoration-underline" aria-current="page{% endif %}" href="{{ status_url }}">Status</a></li>
+            <li class="nav-item"><a class="nav-link text-body{% if request.path == diagnostics_url %} fw-bold text-decoration-underline" aria-current="page{% endif %}" href="{{ diagnostics_url }}">Diagnostics</a></li>
+            <li class="nav-item"><a class="nav-link text-body{% if request.path == configuration_url %} fw-bold text-decoration-underline" aria-current="page{% endif %}" href="{{ configuration_url }}">Configuration</a></li>
+        </ul>
+    </nav>
+    {% block forward_content %}{% endblock %}
+{% endblock content %}

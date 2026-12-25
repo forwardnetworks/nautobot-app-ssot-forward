@@ -291,8 +291,18 @@ if _LIVE_DB:
                     super().__init__()
                     self.fields, self.select = {}, None
 
+                def handle_endtag(self, tag):
+                    if tag == "form":
+                        self.inside = False
+
                 def handle_starttag(self, tag, attrs):
                     attrs = dict(attrs)
+                    # Only the profile form: a browser submits no other form's controls,
+                    # and Nautobot's layout has inputs of its own.
+                    if tag == "form":
+                        self.inside = attrs.get("id") == "forward-profile-form"
+                    if not getattr(self, "inside", False):
+                        return
                     if tag == "input" and (attrs.get("type") != "checkbox" or "checked" in attrs):
                         self.fields[attrs["name"]] = attrs.get("value", "")
                     elif tag == "select":

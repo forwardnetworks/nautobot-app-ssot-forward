@@ -1,0 +1,10 @@
+{% extends "forward_nautobot/base.html" %}
+
+{% block title %}Forward Status{% endblock %}
+
+{% block forward_content %}
+    {% include "forward_nautobot/inc/verdict.html" %}
+    {% include "forward_nautobot/inc/summary.html" %}
+    <h2 class="fs-4">Profile Status</h2>
+    {% include "forward_nautobot/inc/profiles.html" %}
+{% endblock forward_content %}

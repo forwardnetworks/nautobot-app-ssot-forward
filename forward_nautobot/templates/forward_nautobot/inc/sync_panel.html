@@ -1,0 +1,16 @@
+<p><strong>Managed by the Forward sync.</strong> The sync created or claimed this object.</p>
+{% if can_view_profiles %}
+    <p>Which profile synced this object is not recorded. These are each profile's latest results.</p>
+    {% for profile in profiles %}
+        <div class="border-top pt-8 mb-8">
+            <p class="mb-4"><span class="text-break">Profile <strong>{{ profile.name }}</strong>:</span> {{ profile.state }}</p>
+            <dl class="row mb-0">
+                <dt class="col-12 col-sm-5">Profile's last snapshot</dt><dd class="col-12 col-sm-7 text-break">{{ profile.snapshot|default:"none" }}</dd>
+                <dt class="col-12 col-sm-5">Profile's last failure</dt><dd class="col-12 col-sm-7 text-break">{{ profile.failure|default:"none" }}</dd>
+            </dl>
+        </div>
+    {% empty %}
+        <p>No connection profile is visible to you.</p>
+    {% endfor %}
+    <a class="text-body text-decoration-underline" href="{% url 'plugins:forward_nautobot:status' %}">Forward status</a>
+{% endif %}

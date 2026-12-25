@@ -1,0 +1,27 @@
+{% extends "forward_nautobot/base.html" %}
+
+{% block title %}Forward Slice Detail{% endblock %}
+
+{% block forward_content %}
+    {% if not entry %}
+        <div class="alert alert-danger text-body" role="alert">
+            <h2 class="fs-4 mb-4 text-break">Unknown slice: {{ slug }}</h2>
+            <a class="text-body text-decoration-underline" href="{% url 'plugins:forward_nautobot:diagnostics' %}">Back to diagnostics</a>
+        </div>
+    {% else %}
+        <div class="alert alert-info text-body" role="status">
+            <h2 class="fs-4 mb-4 text-break">{{ entry.slug }}: {{ entry.count }} packaged sample rows</h2>
+            <p class="mb-0">{{ entry.description }}</p>
+        </div>
+        <dl class="row">
+            <dt class="col-sm-3">Contract version</dt><dd class="col-sm-9">{{ entry.contract_version }}</dd>
+            <dt class="col-sm-3">Sample key</dt><dd class="col-sm-9 text-break">{{ entry.sample_key|default:"none" }}</dd>
+        </dl>
+        <details class="mb-16">
+            <summary>Raw packaged rows</summary>
+            <div class="mt-8">
+                {% include "forward_nautobot/inc/rows.html" with label=entry.slug %}
+            </div>
+        </details>
+    {% endif %}
+{% endblock forward_content %}

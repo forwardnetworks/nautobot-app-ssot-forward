@@ -1,0 +1,22 @@
+{% extends "forward_nautobot/base.html" %}
+
+{% block title %}Forward Diagnostics{% endblock %}
+
+{% block forward_content %}
+    {% include "forward_nautobot/inc/verdict.html" %}
+    <h2 class="fs-4">Coverage and readiness</h2>
+    {% include "forward_nautobot/inc/summary.html" %}
+    {% include "forward_nautobot/inc/slices.html" %}
+    <section class="card mb-16">
+        <div class="card-header"><h2 class="fs-5 mb-0">Raw packaged rows</h2></div>
+        <div class="card-body">
+            {% for slice in packaged %}
+                <details class="mb-8">
+                    <summary>{{ slice.slug }} ({{ slice.count }} rows)</summary>
+                    <p class="mt-8">{{ slice.description }}</p>
+                    {% include "forward_nautobot/inc/rows.html" with rows=slice.rows label=slice.slug %}
+                </details>
+            {% endfor %}
+        </div>
+    </section>
+{% endblock forward_content %}

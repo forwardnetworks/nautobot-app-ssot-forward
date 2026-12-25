@@ -1,0 +1,42 @@
+{% extends "forward_nautobot/base.html" %}
+
+{% block title %}Forward Configuration{% endblock %}
+
+{% block forward_content %}
+    {% if error %}
+        <div class="alert alert-danger text-body text-break" role="alert"><strong>Not saved.</strong> {{ error }}</div>
+    {% elif message %}
+        <div class="alert alert-success text-body text-break" role="status">{{ message }}</div>
+    {% else %}
+        {% include "forward_nautobot/inc/verdict.html" %}
+    {% endif %}
+    <form id="forward-profile-form" method="post">
+        {% csrf_token %}
+        {% for group in form_groups %}
+            <fieldset class="card mb-16">
+                <legend class="card-header fs-5 mb-0">{{ group.title }}</legend>
+                <div class="card-body">
+                    <div class="row">
+                        {% for field in group.fields %}
+                            <div class="col-12 col-md-6 mb-12">
+                                {% if field.checkbox %}
+                                    <div class="form-check">
+                                        {{ field.control }}
+                                        <label class="form-check-label" for="{{ field.id }}">{{ field.label }}</label>
+                                    </div>
+                                {% else %}
+                                    <label class="form-label" for="{{ field.id }}">{{ field.label }}</label>
+                                    {{ field.control }}
+                                {% endif %}
+                                {% if field.help %}<div class="form-text" id="{{ field.id }}-help">{{ field.help }}</div>{% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </fieldset>
+        {% endfor %}
+        <button type="submit" class="btn btn-secondary mb-16">Save profile</button>
+    </form>
+    <h2 class="fs-4">Profile Status</h2>
+    {% include "forward_nautobot/inc/profiles.html" %}
+{% endblock forward_content %}

@@ -1,0 +1,5 @@
+{% for row in rows %}
+    <pre class="border rounded p-8" tabindex="0" role="region" aria-label="Raw row {{ forloop.counter }} of {{ label }}">{{ row }}</pre>
+{% empty %}
+    <p class="mb-0">No packaged rows available for this slice.</p>
+{% endfor %}

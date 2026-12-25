@@ -1,47 +1,19 @@
-"""UI views for Forward Field Integration."""
+"""UI views for Forward Field Integration.
+
+Pages are Django templates on Nautobot's base layout (``templates/forward_nautobot``).
+The views build plain context; the templates hold the markup.
+"""
 
 from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from html import escape
 
-try:
-    from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
-    from django.core.exceptions import PermissionDenied
-    from django.http import HttpResponse
-    from django.middleware.csrf import get_token
-    from django.views import View
-except ModuleNotFoundError:  # pragma: no cover - local compatibility import path
-
-    class HttpResponse:  # type: ignore[too-many-ancestors]
-        def __init__(self, content="", status=200, content_type="text/html"):
-            self.content = content
-            self.status_code = status
-            self.content_type = content_type
-
-    class View:  # type: ignore[too-many-ancestors]
-        @classmethod
-        def as_view(cls, *args, **kwargs):
-            def _view(*view_args, **view_kwargs):
-                instance = cls()
-                if hasattr(instance, "get"):
-                    return instance.get(*view_args, **view_kwargs)
-
-            return _view
-
-    class LoginRequiredMixin:  # type: ignore[no-redef]
-        pass
-
-    class PermissionRequiredMixin:  # type: ignore[no-redef]
-        pass
-
-    class PermissionDenied(Exception):  # type: ignore[no-redef]
-        pass
-
-    def get_token(request):  # type: ignore[no-redef]
-        return ""
-
+from django.contrib.auth.mixins import LoginRequiredMixin, PermissionRequiredMixin
+from django.core.exceptions import PermissionDenied
+from django.http import HttpResponse
+from django.shortcuts import render
+from django.views import View
 
 from .composition_root import (
     ForwardConnectionProfile,
@@ -50,14 +22,11 @@ from .composition_root import (
     save_profile_record_for_user,
 )
 from .forms import (
-    DELETE_POLICY_CHOICES,
     FORWARD_PROFILE_FORM_FIELDS,
-    SYNC_MODE_CHOICES,
     ForwardConnectionProfileForm,
 )
 from .integrations.forward.exceptions import ForwardConfigurationError
 from .integrations.forward.ports.profile import (
-    WRITE_DEFAULT_FIELD_NAMES,
     ForwardConnectionProfileRecord,
     ForwardPluginConfiguration,
 )
@@ -76,84 +45,110 @@ def _iter_persisted_profile_records(user=None) -> tuple[ForwardConnectionProfile
     return profile_records(manager)
 
 
-def _render_profile_editor(
-    profile: ForwardConnectionProfileRecord | None = None,
-    *,
-    values: Mapping[str, object] | None = None,
-    message: str = "",
-    error: str = "",
-    request=None,
-) -> str:
-    csrf = ""
-    if getattr(request, "META", None) is not None:
-        token = escape(get_token(request))
-        csrf = f'<input type="hidden" name="csrfmiddlewaretoken" value="{token}">'
-    form = ForwardConnectionProfileForm()
-    if hasattr(form, "fields"):
-        field_names = tuple(form.fields)
-    else:
-        field_names = getattr(form, "field_names", FORWARD_PROFILE_FORM_FIELDS)
-    # ``.items()`` gives one value per field; ``dict()`` of a QueryDict gives lists.
-    source = values or (profile.as_dict() if profile is not None else {})
-    values = dict(source.items())
-    if message:
-        message_html = f'<p class="success">{escape(message)}</p>'
-    else:
-        message_html = ""
-    if error:
-        error_html = f'<p class="error">{escape(error)}</p>'
-    else:
-        error_html = ""
-    controls: list[str] = []
-    for field_name in field_names:
-        value = values.get(field_name, "")
-        if field_name == "password":
-            value = ""
-        if field_name in {
+# Form layout: every entry of FORWARD_PROFILE_FORM_FIELDS appears in exactly one group.
+_FIELD_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "Connection",
+        ("name", "base_url", "username", "password", "network_id", "verify_tls", "is_default"),
+    ),
+    (
+        "What to sync",
+        (
+            "snapshot_id",
+            "sync_mode",
             "enabled_models",
             "device_vendors",
             "device_types",
             "device_models",
             "cloud_types",
             "cloud_account_ids",
-        } and isinstance(value, (list, tuple)):
-            value = ", ".join(str(item) for item in value if str(item).strip())
-        if field_name == "delete_policy":
-            options = []
-            for option_value, option_label in DELETE_POLICY_CHOICES:
-                selected = " selected" if str(value or "ignore") == option_value else ""
-                options.append(
-                    f'<option value="{escape(option_value)}"{selected}>{escape(option_label)}</option>'
-                )
-            control = f'<select name="{escape(field_name)}">{"".join(options)}</select>'
-        elif field_name == "sync_mode":
-            options = []
-            for option_value, option_label in SYNC_MODE_CHOICES:
-                selected = " selected" if str(value or "network") == option_value else ""
-                options.append(
-                    f'<option value="{escape(option_value)}"{selected}>{escape(option_label)}</option>'
-                )
-            control = f'<select name="{escape(field_name)}">{"".join(options)}</select>'
-        elif field_name in {"is_default", "verify_tls"}:
-            checked = " checked" if bool(value) else ""
-            control = f'<input type="checkbox" name="{escape(field_name)}" value="1"{checked}>'
-        elif field_name == "password":
-            control = f'<input type="password" name="{escape(field_name)}" value="">'
-        else:
-            control = (
-                f'<input type="text" name="{escape(field_name)}" '
-                f'value="{escape(str(value or ""))}">'
+            "query_contract_version",
+        ),
+    ),
+    (
+        "Write defaults",
+        (
+            "default_location_type_name",
+            "default_location_status_name",
+            "default_device_role_name",
+            "default_device_status_name",
+            "delete_policy",
+        ),
+    ),
+)
+
+_FIELD_LABELS = {
+    "base_url": "Base URL",
+    "network_id": "Network ID",
+    "verify_tls": "Verify TLS certificate",
+    "is_default": "Use as the default profile",
+    "snapshot_id": "Snapshot ID",
+    "cloud_account_ids": "Cloud account IDs",
+}
+
+_CHECKBOX_FIELDS = frozenset({"is_default", "verify_tls"})
+_SELECT_FIELDS = frozenset({"delete_policy", "sync_mode"})
+
+
+def _form_value(name: str, value: object) -> object:
+    """One stored or submitted value as the form control shows it."""
+    if name == "password":
+        return ""
+    if name in _CHECKBOX_FIELDS:
+        return str(value).strip().lower() in {"1", "true", "t", "yes", "on", "y"}
+    if isinstance(value, (list, tuple)):
+        return ", ".join(str(item) for item in value if str(item).strip())
+    return str(value or "")
+
+
+def _profile_form_groups(
+    profile: ForwardConnectionProfileRecord | None = None,
+    *,
+    values: Mapping[str, object] | None = None,
+) -> list[dict[str, object]]:
+    """The editor's controls, grouped, from submitted values or the stored profile."""
+    # ``.items()`` gives one value per field; ``dict()`` of a QueryDict gives lists.
+    source = values or (profile.as_dict() if profile is not None else None)
+    form = ForwardConnectionProfileForm()
+    if source is not None:
+        submitted = dict(source.items())
+        form.initial = {
+            name: _form_value(name, submitted.get(name)) for name in FORWARD_PROFILE_FORM_FIELDS
+        }
+        form.initial["delete_policy"] = form.initial["delete_policy"] or "ignore"
+        form.initial["sync_mode"] = form.initial["sync_mode"] or "network"
+    groups = []
+    for title, names in _FIELD_GROUPS:
+        fields = []
+        for name in names:
+            bound = form[name]
+            checkbox = name in _CHECKBOX_FIELDS
+            help_text = str(bound.help_text or "")
+            if name == "password":
+                help_text = "Leave blank to keep the stored password."
+            attrs = {
+                "class": "form-check-input"
+                if checkbox
+                else "form-select"
+                if name in _SELECT_FIELDS
+                else "form-control"
+            }
+            if checkbox:
+                attrs["value"] = "1"
+            if help_text:
+                attrs["aria-describedby"] = f"{bound.id_for_label}-help"
+            fields.append(
+                {
+                    "name": name,
+                    "id": bound.id_for_label,
+                    "label": _FIELD_LABELS.get(name, name.replace("_", " ").capitalize()),
+                    "control": bound.as_widget(attrs=attrs),
+                    "checkbox": checkbox,
+                    "help": help_text,
+                }
             )
-        controls.append(f"<label><span>{escape(field_name)}</span>{control}</label>")
-    return (
-        '<form class="forward-profile-form" method="post">'
-        f"{csrf}"
-        f"{message_html}{error_html}"
-        "<p>Profile editing is available here for the persisted connection profile.</p>"
-        + "".join(controls)
-        + '<button type="submit">Save profile</button>'
-        + "</form>"
-    )
+        groups.append({"title": title, "fields": fields})
+    return groups
 
 
 def _profile_from_payload(
@@ -181,457 +176,129 @@ def _save_profile_record(
     )
 
 
-def _render_status_lines(summary: dict[str, object]) -> str:
-    profiles = summary.get("profiles", [])
-    if not profiles:
-        return (
-            "<p>Last run: not recorded</p>"
-            "<p>Write readiness: no persisted profiles</p>"
-            "<p>Current policy: ignore</p>"
-        )
-    last_failure = str(summary.get("last_failure") or "")
-    run_outcome = "clean" if not last_failure else "failed"
-    lines = [
-        f"<p>Last run: {escape(str(summary.get('last_run') or 'not recorded'))}</p>",
-        f"<p>Run outcome: {escape(run_outcome)}</p>",
-        f"<p>Last failure: {escape(last_failure or 'none')}</p>",
-        '<p><a class="forward-action secondary" '
-        'href="/plugins/forward_nautobot/support-bundle/">Download support bundle</a></p>',
-        f"<p>Last support bundle: {escape(str(summary.get('last_support_bundle') or 'none'))}</p>",
-        f"<p>Last query reference: {escape(str(summary.get('last_query_reference') or 'none'))}</p>",
-        f"<p>Last query mode: {escape(str(summary.get('last_query_mode') or 'none'))}</p>",
-        f"<p>Last snapshot: {escape(str(summary.get('last_snapshot_id') or 'none'))}</p>",
-        f"<p>Current policy: {escape(str(summary.get('current_policy') or 'ignore'))}</p>",
-        f"<p>Ready profiles: {int(summary.get('ready_profiles') or 0)}</p>",
-        f"<p>Needs attention: {int(summary.get('needs_attention_profiles') or 0)}</p>",
-    ]
-    rows = [
-        "<tr><th>Name</th><th>Last run</th><th>Last failure</th><th>Support bundle</th><th>Query reference</th><th>Query mode</th><th>Ready</th><th>Missing defaults</th><th>Delete policy</th></tr>"
-    ]
-    for profile in profiles:
-        missing_defaults = ", ".join(profile.get("missing_defaults", [])) or "none"
-        rows.append(
-            "<tr>"
-            f"<td>{escape(str(profile.get('name') or ''))}</td>"
-            f"<td>{escape(str(profile.get('last_run') or 'not recorded'))}</td>"
-            f"<td>{escape(str(profile.get('last_failure') or 'none'))}</td>"
-            f"<td>{escape(str(profile.get('last_support_bundle') or 'none'))}</td>"
-            f"<td>{escape(str(profile.get('last_query_reference') or profile.get('last_support_bundle') or 'none'))}</td>"
-            f"<td>{escape(str(profile.get('last_query_mode') or 'none'))}</td>"
-            f"<td>{'yes' if profile.get('write_ready') else 'no'}</td>"
-            f"<td>{escape(missing_defaults)}</td>"
-            f"<td>{escape(str(profile.get('delete_policy') or 'ignore'))}</td>"
-            "</tr>"
-        )
-    return "".join(lines) + "<table>" + "".join(rows) + "</table>"
-
-
-def _render_style_block() -> str:
-    return """
-<style>
-.forward-shell {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  color: #102033;
-  background: linear-gradient(180deg, #f6f8fb 0%, #edf3f8 100%);
-  border: 1px solid #d9e2ec;
-  border-radius: 20px;
-  padding: 24px;
-  box-shadow: 0 18px 40px rgba(16, 32, 51, 0.08);
-}
-.forward-hero {
-  display: grid;
-  gap: 14px;
-  margin-bottom: 20px;
-}
-.forward-hero h1,
-.forward-hero h2,
-.forward-section h3,
-.forward-section h4,
-.forward-card h3 {
-  margin: 0;
-}
-.forward-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.forward-mark {
-  width: 28px;
-  height: 28px;
-  flex: 0 0 auto;
-}
-.forward-kicker {
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  font-size: 12px;
-  font-weight: 600;
-  color: #ff3506;
-}
-.forward-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
-}
-.forward-card {
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid #d9e2ec;
-  border-radius: 16px;
-  padding: 16px;
-}
-.forward-card .metric {
-  font-size: 30px;
-  font-weight: 700;
-  line-height: 1;
-  margin-top: 8px;
-}
-.forward-card .subtle,
-.forward-section .subtle {
-  color: #5f7386;
-}
-.forward-actions {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.forward-action {
-  display: inline-block;
-  text-decoration: none;
-  background: linear-gradient(135deg, #ff5a2b 0%, #ff3506 100%);
-  color: #fff !important;
-  padding: 10px 14px;
-  border-radius: 999px;
-}
-.forward-action.secondary {
-  background: #e4ebf2;
-  color: #102033 !important;
-}
-.forward-section {
-  margin-top: 20px;
-}
-.forward-table {
-  width: 100%;
-  border-collapse: collapse;
-  overflow: hidden;
-}
-.forward-table th,
-.forward-table td {
-  text-align: left;
-  padding: 10px 8px;
-  border-bottom: 1px solid #d9e2ec;
-  vertical-align: top;
-}
-.forward-taglist {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.forward-tag {
-  display: inline-block;
-  border-radius: 999px;
-  padding: 5px 10px;
-  background: #dce7f5;
-  color: #102033;
-  font-size: 12px;
-}
-.forward-panel {
-  background: rgba(255, 255, 255, 0.9);
-  border: 1px solid #d9e2ec;
-  border-radius: 16px;
-  padding: 16px;
-}
-.forward-stack {
-  display: grid;
-  gap: 12px;
-}
-.forward-json {
-  background: #102033;
-  color: #f5fbff;
-  padding: 12px;
-  border-radius: 12px;
-  overflow-x: auto;
-}
-.forward-note-list {
-  margin: 0;
-  padding-left: 18px;
-}
-@media (max-width: 720px) {
-  .forward-shell {
-    padding: 16px;
-    border-radius: 16px;
-  }
-}
-</style>
-"""
-
-
-_BRAND_MARK = (
-    '<svg class="forward-mark" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" '
-    'aria-hidden="true">'
-    '<defs><linearGradient id="ffi-hero" x1="0" y1="0" x2="1" y2="1">'
-    '<stop offset="0" stop-color="#ff5a2b"/><stop offset="1" stop-color="#ff3506"/>'
-    "</linearGradient></defs>"
-    '<rect x="2" y="2" width="60" height="60" rx="16" fill="url(#ffi-hero)"/>'
-    '<g fill="#fff"><path d="M18 20 L32 32 L18 44 Z"/><path d="M32 20 L46 32 L32 44 Z"/></g>'
-    "</svg>"
-)
-
-
-def _render_page(title: str, body: str, *, kicker: str = "Forward Field Integration") -> str:
-    return (
-        _render_style_block()
-        + '<div class="forward-shell">'
-        + '<div class="forward-hero">'
-        + '<div class="forward-brand">'
-        + _BRAND_MARK
-        + f'<div class="forward-kicker">{escape(kicker)}</div>'
-        + "</div>"
-        + f"<h1>{escape(title)}</h1>"
-        + "</div>"
-        + body
-        + "</div>"
-    )
-
-
-def _render_metric_card(label: str, value: str, description: str = "") -> str:
-    return (
-        '<div class="forward-card">'
-        f'<div class="subtle">{escape(label)}</div>'
-        f'<div class="metric">{escape(value)}</div>'
-        + (f'<div class="subtle">{escape(description)}</div>' if description else "")
-        + "</div>"
-    )
-
-
-def _render_model_table() -> str:
-    rows = [
-        "<tr><th>Slice</th><th>Contract</th><th>Write mode</th><th>Missing-row policy</th></tr>"
-    ]
-    for mapping in CORE_MODEL_MAPPINGS:
-        rows.append(
-            "<tr>"
-            f"<td>{escape(mapping.slug)}</td>"
-            f"<td>{escape(mapping.forward_query_file)}</td>"
-            f"<td>{escape(mapping.write_mode)}</td>"
-            f"<td>{escape(mapping.missing_row_policy)}</td>"
-            "</tr>"
-        )
-    return '<table class="forward-table">' + "".join(rows) + "</table>"
-
-
 def _fixture_coverage_by_slug() -> dict[str, dict[str, object]]:
     return {str(entry["slug"]): dict(entry) for entry in fixture_coverage()}
 
 
-def _render_coverage_table(coverage_by_slug: dict[str, dict[str, object]] | None = None) -> str:
-    coverage_by_slug = coverage_by_slug or _fixture_coverage_by_slug()
-    rows = [
-        "<tr><th>Slice</th><th>Rows</th><th>Sample key</th><th>Contract</th><th>Detail</th></tr>"
-    ]
-    for entry in coverage_by_slug.values():
-        rows.append(
-            "<tr>"
-            f"<td>{escape(str(entry['slug']))}</td>"
-            f"<td>{int(entry['count'])}</td>"
-            f"<td>{escape(str(entry['sample_key'] or 'none'))}</td>"
-            f"<td>{escape(str(entry['contract_version']))}</td>"
-            f'<td><a href="/plugins/forward_nautobot/slices/{escape(str(entry["slug"]))}/">Open</a></td>'
-            "</tr>"
-        )
-    return '<table class="forward-table">' + "".join(rows) + "</table>"
+def _failure(record) -> str:
+    text = str(record.last_failure or "").strip()
+    return "" if text.lower() == "none" else text
 
 
-def _render_coverage_details(coverage_by_slug: dict[str, dict[str, object]] | None = None) -> str:
-    coverage_by_slug = coverage_by_slug or _fixture_coverage_by_slug()
-    blocks: list[str] = []
-    empty_rows_message = '<p class="subtle">No packaged rows available for this slice.</p>'
-    for entry in coverage_by_slug.values():
-        sample_rows = entry.get("sample_rows", ())
-        serialized_rows = "".join(
-            f"<pre>{escape(json.dumps(row, indent=2, sort_keys=True))}</pre>" for row in sample_rows
-        )
-        blocks.append(
-            '<details class="forward-panel" style="margin-top: 12px;">'
-            f"<summary><strong>{escape(str(entry['slug']))}</strong> "
-            f"({int(entry['count'])} rows)</summary>"
-            f'<p class="subtle">{escape(str(entry["description"]))}</p>'
-            f"{serialized_rows or empty_rows_message}"
-            "</details>"
-        )
-    return "".join(blocks)
-
-
-def _render_dashboard_body(
-    summary: dict[str, object], profiles: tuple[ForwardConnectionProfileRecord, ...]
-) -> str:
-    default_profile = next(
-        (profile for profile in profiles if profile.is_default), profiles[0] if profiles else None
-    )
-    if default_profile is None:
-        default_profile_name = "no saved profile"
-        default_policy = "ignore"
-        default_snapshot = "none"
+def _profile_status(record: ForwardConnectionProfileRecord) -> dict[str, object]:
+    """One profile's last recorded run, state first."""
+    failure = _failure(record)
+    if failure:
+        state, level = "Last run failed", "danger"
+    elif record.last_run_at:
+        state, level = "Last run succeeded", "success"
     else:
-        default_profile_name = default_profile.name
-        default_policy = default_profile.effective_delete_policy
-        default_snapshot = default_profile.last_snapshot_id or default_profile.snapshot_id or "none"
-    cards = (
-        _render_metric_card("Saved profiles", str(len(profiles)), "Profiles persist in Nautobot."),
-        _render_metric_card(
-            "Ready profiles",
-            str(int(summary.get("ready_profiles") or 0)),
-            "All write defaults set.",
-        ),
-        _render_metric_card(
-            "Last snapshot",
-            str(summary.get("last_snapshot_id") or default_snapshot),
-            "Baseline used for diffs.",
-        ),
-        _render_metric_card(
-            "Policy",
-            str(summary.get("current_policy") or default_policy),
-            "Delete handling for missing rows.",
-        ),
-    )
-    sections = [
-        '<div class="forward-grid">' + "".join(cards) + "</div>",
-        '<div class="forward-section forward-panel">'
-        "<h3>Demo flow</h3>"
-        '<ol class="forward-note-list">'
-        "<li>Create or select a persisted profile.</li>"
-        "<li>Run the SSoT job against bundled contracts.</li>"
-        "<li>Show the support bundle and last snapshot baseline.</li>"
-        "<li>Explain how query-ID-backed runs switch to diffs when a baseline exists.</li>"
-        "</ol>"
-        "</div>",
-        '<div class="forward-section forward-panel">'
-        "<h3>Supported slices</h3>"
-        f"{_render_model_table()}"
-        "</div>",
-        '<div class="forward-section forward-panel">'
-        "<h3>Ingestion coverage</h3>"
-        '<p class="subtle">Packaged fixture coverage for the supported slices.</p>'
-        f"{_render_coverage_table()}"
-        f"{_render_coverage_details()}"
-        "</div>",
-        '<div class="forward-section forward-panel">'
-        "<h3>Operational notes</h3>"
-        '<div class="forward-taglist">'
-        '<span class="forward-tag">Async query-ID execution</span>'
-        '<span class="forward-tag">Query-ID diffs</span>'
-        '<span class="forward-tag">Redacted support bundles</span>'
-        '<span class="forward-tag">No source-field normalization</span>'
-        "</div>"
-        f'<p class="subtle">Default profile: {escape(default_profile_name)}</p>'
-        f'<p class="subtle">Current policy: {escape(str(summary.get("current_policy") or default_policy))}</p>'
-        "</div>",
-        '<div class="forward-section forward-panel">'
-        "<h3>Actions</h3>"
-        '<div class="forward-actions">'
-        '<a class="forward-action" href="/plugins/forward_nautobot/diagnostics/">Open diagnostics</a>'
-        '<a class="forward-action" href="/plugins/forward_nautobot/configuration/">Open configuration</a>'
-        '<a class="forward-action secondary" href="/plugins/forward_nautobot/">Refresh overview</a>'
-        "</div>"
-        "</div>",
-    ]
-    return (
-        '<p class="subtle">An operational view of the Forward SSoT integration in Nautobot 3.2/3.3.</p>'
-        + "".join(sections)
-    )
+        state, level = "Not run yet", "secondary"
+    return {
+        "name": record.name,
+        "is_default": record.is_default,
+        "state": state,
+        "level": level,
+        "failure": failure,
+        "last_run": record.last_run_at,
+        "snapshot": record.last_snapshot_id,
+        "ready": record.write_ready,
+        "missing_defaults": ", ".join(record.missing_write_defaults()),
+        "delete_policy": record.effective_delete_policy,
+        "support_bundle": record.last_support_bundle,
+        "query_reference": record.last_query_reference,
+        "query_mode": record.last_query_mode,
+        "has_bundle": bool(record.last_support_bundle_json),
+    }
 
 
-def _render_dashboard(
-    summary: dict[str, object], profiles: tuple[ForwardConnectionProfileRecord, ...]
-) -> str:
-    return _render_page(
-        "Forward Nautobot Dashboard",
-        _render_dashboard_body(summary, profiles),
-    )
+def _verdict(statuses: list[dict[str, object]]) -> dict[str, str]:
+    """The one-line answer at the top of a page, from the profiles the user may see."""
+    if not statuses:
+        return {
+            "level": "warning",
+            "title": "Not configured",
+            "detail": "No connection profile is saved, or none is visible to you.",
+        }
+    failed = [str(item["name"]) for item in statuses if item["failure"]]
+    if failed:
+        return {
+            "level": "danger",
+            "title": "Last run failed",
+            "detail": "Failed profiles: " + ", ".join(failed),
+        }
+    incomplete = [str(item["name"]) for item in statuses if not item["ready"]]
+    if incomplete:
+        return {
+            "level": "warning",
+            "title": "Write defaults are missing",
+            "detail": "Profiles to complete: " + ", ".join(incomplete),
+        }
+    if not any(item["last_run"] for item in statuses):
+        return {
+            "level": "info",
+            "title": "Ready, not run yet",
+            "detail": "No run is recorded. Run the Forward sync job.",
+        }
+    return {
+        "level": "success",
+        "title": "Last recorded runs succeeded",
+        "detail": "No visible profile reports a failure.",
+    }
 
 
-def _render_diagnostics_body(
-    summary: dict[str, object], profiles: tuple[ForwardConnectionProfileRecord, ...]
-) -> str:
-    coverage_by_slug = _fixture_coverage_by_slug()
-    default_profile = next(
-        (profile for profile in profiles if profile.is_default), profiles[0] if profiles else None
-    )
-    default_profile_name = (
-        default_profile.name if default_profile is not None else "no saved profile"
-    )
-    sections = [
-        '<p class="subtle">Operational coverage, readiness, and raw packaged row inspection for support and validation.</p>',
-        '<div class="forward-actions">'
-        '<a class="forward-action" href="/plugins/forward_nautobot/">Overview</a>'
-        '<a class="forward-action secondary" href="/plugins/forward_nautobot/status/">Status</a>'
-        '<a class="forward-action secondary" href="/plugins/forward_nautobot/configuration/">Configuration</a>'
-        "</div>",
-        '<div class="forward-section forward-panel">'
-        "<h3>Coverage and readiness</h3>"
-        '<div class="forward-stack">'
-        f"{_render_metric_card('Saved profiles', str(len(profiles)), 'Profiles persist in Nautobot.')}"
-        f"{_render_metric_card('Ready profiles', str(int(summary.get('ready_profiles') or 0)), 'All write defaults set.')}"
-        f"{_render_metric_card('Last snapshot', str(summary.get('last_snapshot_id') or 'none'), 'Baseline used for diffs.')}"
-        f"{_render_metric_card('Default profile', escape(default_profile_name), 'Persisted profile used for syncs.')}"
-        "</div>"
-        "</div>",
-        '<div class="forward-section forward-panel">'
-        "<h3>Ingestion coverage</h3>"
-        '<p class="subtle">Packaged fixture coverage for the supported slices.</p>'
-        '<p class="subtle">Raw packaged rows are available from each slice detail page.</p>'
-        f"{_render_coverage_table(coverage_by_slug)}"
-        f"{_render_coverage_details(coverage_by_slug)}"
-        "</div>",
-        '<div class="forward-section forward-panel">'
-        "<h3>Operational status</h3>"
-        f"{_render_status_lines(summary)}"
-        "</div>",
-        '<div class="forward-section forward-panel">'
-        "<h3>Configuration</h3>"
-        '<p class="subtle">Open Configuration to edit the persisted profile and defaults used by the sync path.</p>'
-        '<div class="forward-actions">'
-        '<a class="forward-action" href="/plugins/forward_nautobot/configuration/">Open configuration</a>'
-        "</div>"
-        "</div>",
-    ]
-    return "".join(sections)
+def _status_context(profiles: tuple[ForwardConnectionProfileRecord, ...]) -> dict[str, object]:
+    statuses = [_profile_status(profile) for profile in profiles]
+    default = ForwardPluginConfiguration(profiles=profiles).get_default_profile()
+    return {
+        "verdict": _verdict(statuses),
+        "profiles": statuses,
+        "profile_count": len(statuses),
+        "ready_count": sum(1 for item in statuses if item["ready"]),
+        "last_snapshot": default.last_snapshot_id if default is not None else "",
+        "delete_policy": default.effective_delete_policy if default is not None else "ignore",
+        "default_profile_name": default.name if default is not None else "",
+        "has_bundle": any(item["has_bundle"] for item in statuses),
+    }
 
 
-def _render_slice_detail_body(model_slug: str) -> str:
-    coverage_by_slug = _fixture_coverage_by_slug()
-    entry = coverage_by_slug.get(model_slug)
-    if entry is None:
-        return (
-            '<div class="forward-section forward-panel">'
-            f'<p class="error">Unknown slice: {escape(model_slug)}</p>'
-            '<div class="forward-actions">'
-            '<a class="forward-action" href="/plugins/forward_nautobot/diagnostics/">Back to diagnostics</a>'
-            "</div>"
-            "</div>"
+def _slice_rows() -> list[dict[str, object]]:
+    """The supported slices with their packaged fixture coverage."""
+    coverage = _fixture_coverage_by_slug()
+    rows = []
+    for mapping in CORE_MODEL_MAPPINGS:
+        entry = coverage.get(mapping.slug, {})
+        rows.append(
+            {
+                "slug": mapping.slug,
+                "query_file": mapping.forward_query_file,
+                "write_mode": mapping.write_mode,
+                "missing_row_policy": mapping.missing_row_policy,
+                "count": entry.get("count", 0),
+                "sample_key": entry.get("sample_key"),
+                "contract_version": entry.get("contract_version"),
+            }
         )
-    sample_rows = tuple(entry.get("sample_rows", ()))
-    raw_rows = "".join(
-        f'<pre class="forward-json">{escape(json.dumps(row, indent=2, sort_keys=True))}</pre>'
-        for row in sample_rows
-    )
-    if not raw_rows:
-        raw_rows = '<p class="subtle">No packaged rows available for this slice.</p>'
-    return (
-        '<div class="forward-section forward-panel">'
-        f"<h3>{escape(str(entry['slug']))}</h3>"
-        f'<p class="subtle">{escape(str(entry["description"]))}</p>'
-        f"<p><strong>Contract version:</strong> {escape(str(entry['contract_version']))}</p>"
-        f"<p><strong>Row count:</strong> {int(entry['count'])}</p>"
-        f"<p><strong>Sample key:</strong> {escape(str(entry['sample_key'] or 'none'))}</p>"
-        '<div class="forward-actions">'
-        '<a class="forward-action" href="/plugins/forward_nautobot/diagnostics/">Back to diagnostics</a>'
-        '<a class="forward-action secondary" href="/plugins/forward_nautobot/">Back to overview</a>'
-        "</div>"
-        "</div>"
-        '<div class="forward-section forward-panel">'
-        "<h3>Raw packaged rows</h3>"
-        f"{raw_rows}"
-        "</div>"
-    )
+    return rows
+
+
+def _raw_json(rows) -> list[str]:
+    return [json.dumps(row, indent=2, sort_keys=True) for row in rows]
+
+
+def forward_panel_context(user) -> dict[str, object]:
+    """What the object panel may tell ``user`` about the sync profiles.
+
+    Which profile synced an object is not stored, so these are profile facts and the
+    template labels them so.
+    """
+    if user is None or not user.has_perm(VIEW_PROFILE):
+        return {"can_view_profiles": False, "profiles": []}
+    profiles = _iter_persisted_profile_records(user)
+    return {
+        "can_view_profiles": True,
+        "profiles": [_profile_status(profile) for profile in profiles],
+    }
 
 
 class _ForwardView(LoginRequiredMixin, PermissionRequiredMixin, View):
@@ -640,64 +307,50 @@ class _ForwardView(LoginRequiredMixin, PermissionRequiredMixin, View):
     permission_required = VIEW_PROFILE
 
 
+def _page(request, name: str, context: dict[str, object]):
+    return render(request, f"forward_nautobot/{name}.html", context)
+
+
+def _visible(request) -> tuple[ForwardConnectionProfileRecord, ...]:
+    return _iter_persisted_profile_records(getattr(request, "user", None))
+
+
 class ForwardHomeView(_ForwardView):
     def get(self, request=None, *args, **kwargs):
-        profiles = _iter_persisted_profile_records(getattr(request, "user", None))
-        configuration = ForwardPluginConfiguration(
-            default_profile_name="",
-            profiles=profiles,
-        )
-        summary = configuration.status_summary()
-        body = _render_dashboard(summary, profiles)
-        return HttpResponse(body)
+        context = _status_context(_visible(request))
+        context["slices"] = _slice_rows()
+        return _page(request, "home", context)
 
 
 class ForwardDiagnosticsView(_ForwardView):
     def get(self, request=None, *args, **kwargs):
-        profiles = _iter_persisted_profile_records(getattr(request, "user", None))
-        configuration = ForwardPluginConfiguration(
-            default_profile_name="",
-            profiles=profiles,
-        )
-        summary = configuration.status_summary()
-        body = _render_page(
-            "Forward Diagnostics",
-            _render_diagnostics_body(summary, profiles),
-        )
-        return HttpResponse(body)
+        context = _status_context(_visible(request))
+        context["slices"] = _slice_rows()
+        context["packaged"] = [
+            {
+                "slug": slug,
+                "count": entry["count"],
+                "description": entry["description"],
+                "rows": _raw_json(entry.get("sample_rows", ())),
+            }
+            for slug, entry in _fixture_coverage_by_slug().items()
+        ]
+        return _page(request, "diagnostics", context)
 
 
 class ForwardSliceDetailView(_ForwardView):
     def get(self, request=None, model_slug=None, *args, **kwargs):
-        body = _render_page(
-            "Forward Slice Detail",
-            _render_slice_detail_body(str(model_slug or "").strip()),
-        )
-        return HttpResponse(body)
+        slug = str(model_slug or "").strip()
+        entry = _fixture_coverage_by_slug().get(slug)
+        context = {"slug": slug, "entry": entry}
+        if entry is not None:
+            context["rows"] = _raw_json(entry.get("sample_rows", ()))
+        return _page(request, "slice_detail", context)
 
 
 class ForwardStatusView(_ForwardView):
     def get(self, request=None, *args, **kwargs):
-        profiles = _iter_persisted_profile_records(getattr(request, "user", None))
-        configuration = ForwardPluginConfiguration(
-            default_profile_name="",
-            profiles=profiles,
-        )
-        summary = configuration.status_summary()
-        body = _render_page(
-            "Forward Status",
-            '<p class="subtle">A compact operational summary for reviews and troubleshooting.</p>'
-            + _render_dashboard_body(summary, profiles)
-            + '<div class="forward-section forward-panel">'
-            "<h3>Operational status</h3>"
-            '<p class="subtle">Current profile readiness and support state.</p>'
-            "</div>"
-            '<div class="forward-section forward-panel">'
-            "<h3>Profile Status</h3>"
-            f"{_render_status_lines(summary)}"
-            "</div>",
-        )
-        return HttpResponse(body)
+        return _page(request, "status", _status_context(_visible(request)))
 
 
 def _select_profile_for_bundle(profiles, requested_name: str = ""):
@@ -753,30 +406,11 @@ class ForwardSupportBundleDownloadView(_ForwardView):
 
 class ForwardConfigurationView(_ForwardView):
     def get(self, request=None, *args, **kwargs):
-        profiles = _iter_persisted_profile_records(getattr(request, "user", None))
-        configuration = ForwardPluginConfiguration(
-            default_profile_name="",
-            profiles=profiles,
-        )
-        summary = configuration.status_summary()
-        default_profile = configuration.get_default_profile()
-        return HttpResponse(
-            _render_page(
-                "Forward Configuration",
-                '<p class="subtle">Persistent connection profiles are modeled in forward_nautobot.models.</p>'
-                '<div class="forward-section forward-panel">'
-                "<h3>Profile Editor</h3>"
-                f'<p class="subtle">Profile fields include connection settings, model slices, device-population filters, query contract version, and delete policy.</p>'
-                f'<p class="subtle">Write prerequisites: {", ".join(WRITE_DEFAULT_FIELD_NAMES)}.</p>'
-                f'<p class="subtle">Editable form fields: {", ".join(FORWARD_PROFILE_FORM_FIELDS)}</p>'
-                f"{_render_profile_editor(default_profile, request=request)}"
-                "</div>"
-                '<div class="forward-section forward-panel">'
-                "<h3>Profile Status</h3>"
-                f"{_render_status_lines(summary)}"
-                "</div>",
-            )
-        )
+        profiles = _visible(request)
+        context = _status_context(profiles)
+        default_profile = ForwardPluginConfiguration(profiles=profiles).get_default_profile()
+        context["form_groups"] = _profile_form_groups(default_profile)
+        return _page(request, "configuration", context)
 
     def has_permission(self):
         if self.request.method == "POST":
@@ -825,22 +459,8 @@ class ForwardConfigurationView(_ForwardView):
                 joined = ", ".join(field_errors)
                 error_parts.append(f"{field_name}: {joined}")
             error = "; ".join(error_parts) or "Profile validation failed."
-        profiles = _iter_persisted_profile_records(getattr(request, "user", None))
-        configuration = ForwardPluginConfiguration(
-            default_profile_name=saved.name if saved is not None else "",
-            profiles=profiles,
-            metadata={
-                "current_policy": saved.effective_delete_policy if saved is not None else "ignore",
-            },
-        )
-        summary = configuration.status_summary()
-        return HttpResponse(
-            _render_page(
-                "Forward Configuration",
-                f"{_render_profile_editor(saved if saved is not None else None, values=payload, message=message, error=error, request=request)}"
-                '<div class="forward-section forward-panel">'
-                "<h3>Profile Status</h3>"
-                f"{_render_status_lines(summary)}"
-                "</div>",
-            )
-        )
+        context = _status_context(_visible(request))
+        context["form_groups"] = _profile_form_groups(saved, values=payload)
+        context["message"] = message
+        context["error"] = error
+        return _page(request, "configuration", context)

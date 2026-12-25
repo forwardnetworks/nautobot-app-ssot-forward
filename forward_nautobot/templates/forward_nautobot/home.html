@@ -1,0 +1,10 @@
+{% extends "forward_nautobot/base.html" %}
+
+{% block title %}Forward Nautobot Dashboard{% endblock %}
+
+{% block forward_content %}
+    {% include "forward_nautobot/inc/verdict.html" %}
+    {% include "forward_nautobot/inc/summary.html" %}
+    {% include "forward_nautobot/inc/slices.html" %}
+    <p>Runs with a saved query ID switch to Query-ID diffs once a snapshot baseline exists. Support bundles are redacted.</p>
+{% endblock forward_content %}

@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 import forward_nautobot.views as views
 from forward_nautobot.models import ForwardConnectionProfileRecord
 from forward_nautobot.views import (
@@ -16,67 +18,103 @@ def _content_text(response):
     return content.decode() if isinstance(content, bytes) else content
 
 
-def test_home_view_mentions_forward_plugin():
+@pytest.fixture
+def rendered(monkeypatch):
+    """What each view hands its template; the templates are tested in test_pages.py."""
+    calls = []
+
+    def fake_render(request, template, context):
+        calls.append(SimpleNamespace(template=template, **context))
+        return SimpleNamespace(status_code=200, content="")
+
+    monkeypatch.setattr(views, "render", fake_render)
+    return calls
+
+
+def test_home_view_lists_every_supported_slice(rendered):
     response = ForwardHomeView().get()
-    text = _content_text(response)
 
     assert response.status_code == 200
-    assert "Forward Nautobot Dashboard" in text
-    assert "Ingestion coverage" in text
-    assert "Query-ID diffs" in text
-    assert 'href="/plugins/forward_nautobot/diagnostics/"' in text
+    assert rendered[-1].template == "forward_nautobot/home.html"
+    assert {"devices", "modules", "ipv4_prefixes"} <= {row["slug"] for row in rendered[-1].slices}
 
 
-def test_status_view_shows_operational_summary():
+def test_status_view_shows_operational_summary(rendered):
     response = ForwardStatusView().get()
-    text = _content_text(response)
 
     assert response.status_code == 200
-    assert "Forward Status" in text
-    assert "Profile Status" in text
-    assert "Operational status" in text
+    assert rendered[-1].template == "forward_nautobot/status.html"
+    assert rendered[-1].verdict["title"] == "Not configured"
 
 
-def test_diagnostics_view_summarizes_coverage_and_readiness():
+def test_diagnostics_view_summarizes_coverage_and_readiness(rendered):
     response = ForwardDiagnosticsView().get()
-    text = _content_text(response)
 
     assert response.status_code == 200
-    assert "Forward Diagnostics" in text
-    assert "Ingestion coverage" in text
-    assert "Coverage and readiness" in text
-    assert "Raw packaged rows" in text
+    assert rendered[-1].template == "forward_nautobot/diagnostics.html"
+    assert rendered[-1].slices
+    assert any("device-001" in row for entry in rendered[-1].packaged for row in entry["rows"])
 
 
-def test_slice_detail_view_renders_raw_packaged_rows():
+def test_slice_detail_view_provides_raw_packaged_rows(rendered):
     response = ForwardSliceDetailView().get(model_slug="devices")
-    text = _content_text(response)
 
     assert response.status_code == 200
-    assert "Forward Slice Detail" in text
-    assert "devices" in text
-    assert "Raw packaged rows" in text
-    assert "device-001" in text
-    assert "Contract version" in text
+    assert rendered[-1].slug == "devices"
+    assert rendered[-1].entry["contract_version"]
+    assert any("device-001" in row for row in rendered[-1].rows)
 
 
-def test_configuration_view_mentions_profile_fields():
-    response = ForwardConfigurationView().get()
-    text = _content_text(response)
+def test_slice_detail_view_reports_an_unknown_slice(rendered):
+    response = ForwardSliceDetailView().get(model_slug="nope")
 
     assert response.status_code == 200
-    assert "Persistent connection profiles" in text
-    assert "query_contract_version" in text
-    assert "default_device_role_name" in text
-    assert "delete_policy" in text
-    assert "Editable form fields" in text
-    assert "Profile Editor" in text
-    assert "<form" in text
-    assert 'name="delete_policy"' in text
-    assert "Save profile" in text
+    assert rendered[-1].entry is None
 
 
-def test_configuration_view_renders_profile_status(monkeypatch):
+def _fields(call):
+    return {field["name"]: field for group in call.form_groups for field in group["fields"]}
+
+
+def test_configuration_view_offers_every_profile_field_once(rendered):
+    ForwardConfigurationView().get()
+
+    names = [field["name"] for group in rendered[-1].form_groups for field in group["fields"]]
+    assert sorted(names) == sorted(views.FORWARD_PROFILE_FORM_FIELDS)
+    for field in _fields(rendered[-1]).values():
+        assert field["label"]
+        assert f'id="{field["id"]}"' in field["control"]
+
+
+@pytest.mark.parametrize(
+    "profiles, title",
+    [
+        ((), "Not configured"),
+        (({"last_failure": "query_failed"},), "Last run failed"),
+        (({"default_device_role_name": ""},), "Write defaults are missing"),
+        (({},), "Ready, not run yet"),
+        (({"last_run_at": "2026-06-10T12:00:00"},), "Last recorded runs succeeded"),
+        # One failing profile is not hidden by a later healthy one.
+        (({"last_failure": "x"}, {"name": "b", "last_run_at": "t"}), "Last run failed"),
+    ],
+)
+def test_the_verdict_states_the_worst_thing_first(monkeypatch, rendered, profiles, title):
+    complete = {
+        "name": "a",
+        "default_location_type_name": "Building",
+        "default_location_status_name": "Active",
+        "default_device_role_name": "Access Switch",
+        "default_device_status_name": "Active",
+    }
+    records = tuple(ForwardConnectionProfileRecord(**{**complete, **item}) for item in profiles)
+    monkeypatch.setattr(views, "_iter_persisted_profile_records", lambda *_: records)
+
+    ForwardStatusView().get()
+
+    assert rendered[-1].verdict["title"] == title
+
+
+def test_configuration_view_renders_profile_status(monkeypatch, rendered):
     class _FakeManager:
         def all(self):
             return [
@@ -101,21 +139,21 @@ def test_configuration_view_renders_profile_status(monkeypatch):
     monkeypatch.setattr(views, "ForwardConnectionProfile", SimpleNamespace(objects=_FakeManager()))
 
     response = ForwardConfigurationView().get()
-    text = _content_text(response)
 
     assert response.status_code == 200
-    assert "Profile Status" in text
-    assert "primary" in text
-    assert "Ready profiles" in text
-    assert "mark_inactive" in text
-    assert "Last run" in text
-    assert "Last failure" in text
-    assert "Last support bundle" in text
-    assert "Last query reference" in text
-    assert "Last query mode" in text
+    call = rendered[-1]
+    (profile,) = call.profiles
+    assert call.ready_count == 1
+    assert profile["name"] == "primary"
+    assert profile["delete_policy"] == "mark_inactive"
+    assert profile["last_run"] == "2026-06-10T12:00:00Z"
+    assert profile["failure"] == ""
+    assert profile["support_bundle"] == "bundle-1"
+    assert profile["query_reference"] == "forward_devices.nqe"
+    assert profile["query_mode"] == "bundled_nqe_query_id_diff"
 
 
-def test_configuration_view_can_persist_profile(monkeypatch):
+def test_configuration_view_can_persist_profile(monkeypatch, rendered):
     class _StoredProfile:
         def __init__(self, **kwargs):
             self.__dict__.update(kwargs)
@@ -172,14 +210,16 @@ def test_configuration_view_can_persist_profile(monkeypatch):
             }
         )
     )
-    text = _content_text(response)
 
     assert response.status_code == 200
-    assert "Saved profile primary." in text
-    assert "primary" in text
-    assert "mark_inactive" in text
-    assert "Ready profiles" in text
-    assert "secret" not in text
+    call = rendered[-1]
+    assert call.message == "Saved profile primary."
+    assert call.error == ""
+    assert [item["name"] for item in call.profiles] == ["primary"]
+    assert call.profiles[0]["delete_policy"] == "mark_inactive"
+    assert call.ready_count == 1
+    assert "secret" not in _fields(call)["password"]["control"]
+    assert "secret" not in str(vars(call))  # nothing handed to the template holds it
     assert manager.rows["primary"].enabled_models == ["devices", "interfaces"]
     assert manager.rows["primary"].sync_mode == "cloud"
     assert manager.rows["primary"].cloud_types == ["TYPE_A", "TYPE_B"]
@@ -188,7 +228,7 @@ def test_configuration_view_can_persist_profile(monkeypatch):
     assert manager.rows["primary"].verify_tls is False
 
 
-def test_configuration_view_rejects_invalid_profile(monkeypatch):
+def test_configuration_view_rejects_invalid_profile(monkeypatch, rendered):
     class _FakeManager:
         def __init__(self):
             self.rows = {}
@@ -222,10 +262,10 @@ def test_configuration_view_rejects_invalid_profile(monkeypatch):
             }
         )
     )
-    text = _content_text(response)
 
     assert response.status_code == 200
-    assert "Saved profile" not in text
+    assert rendered[-1].message == ""
+    assert "base_url" in rendered[-1].error
     assert manager.rows == {}
 
 

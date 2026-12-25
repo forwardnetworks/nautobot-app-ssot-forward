@@ -1,0 +1,10 @@
+<div class="card mb-16">
+    <div class="card-body">
+        <dl class="row mb-0">
+            <div class="col-6 col-md-3"><dt>Saved profiles</dt><dd class="fs-4 mb-0">{{ profile_count }}</dd></div>
+            <div class="col-6 col-md-3"><dt>Ready profiles</dt><dd class="fs-4 mb-0">{{ ready_count }}</dd></div>
+            <div class="col-6 col-md-3"><dt>Last snapshot</dt><dd class="fs-4 mb-0 text-break">{{ last_snapshot|default:"none" }}</dd></div>
+            <div class="col-6 col-md-3"><dt>Delete policy</dt><dd class="fs-4 mb-0 text-break">{{ delete_policy }}</dd></div>
+        </dl>
+    </div>
+</div>

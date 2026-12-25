@@ -1,0 +1,31 @@
+<div class="row">
+    {% for profile in profiles %}
+        <div class="col-12 col-lg-6">
+            <section class="card mb-16" aria-label="Profile {{ profile.name }}">
+                <div class="card-header">
+                    <h2 class="fs-5 mb-0 text-break">{{ profile.name }}{% if profile.is_default %} (default){% endif %}</h2>
+                </div>
+                <div class="card-body">
+                    <p class="alert alert-{{ profile.level }} text-body py-8"><strong>{{ profile.state }}</strong>{% if profile.failure %}: <span class="text-break">{{ profile.failure }}</span>{% endif %}</p>
+                    <dl class="row mb-0">
+                        <dt class="col-sm-5">Last run</dt><dd class="col-sm-7 text-break">{{ profile.last_run|default:"not recorded" }}</dd>
+                        <dt class="col-sm-5">Last snapshot</dt><dd class="col-sm-7 text-break">{{ profile.snapshot|default:"none" }}</dd>
+                        <dt class="col-sm-5">Write ready</dt><dd class="col-sm-7 text-break">{% if profile.ready %}yes{% else %}no, missing {{ profile.missing_defaults }}{% endif %}</dd>
+                        <dt class="col-sm-5">Delete policy</dt><dd class="col-sm-7">{{ profile.delete_policy }}</dd>
+                    </dl>
+                    <details class="mt-8">
+                        <summary>Query and support bundle details</summary>
+                        <dl class="row mb-0 mt-8">
+                            <dt class="col-sm-5">Last support bundle</dt><dd class="col-sm-7 text-break">{{ profile.support_bundle|default:"none" }}</dd>
+                            <dt class="col-sm-5">Last query reference</dt><dd class="col-sm-7 text-break">{{ profile.query_reference|default:"none" }}</dd>
+                            <dt class="col-sm-5">Last query mode</dt><dd class="col-sm-7 text-break">{{ profile.query_mode|default:"none" }}</dd>
+                        </dl>
+                        {% if profile.has_bundle %}
+                            <a class="btn btn-secondary mt-8" href="{% url 'plugins:forward_nautobot:support-bundle-download' %}?profile={{ profile.name|urlencode }}">Download support bundle<span class="visually-hidden"> for {{ profile.name }}</span></a>
+                        {% endif %}
+                    </details>
+                </div>
+            </section>
+        </div>
+    {% endfor %}
+</div>
