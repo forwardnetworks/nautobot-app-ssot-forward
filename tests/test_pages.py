@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from html.parser import HTMLParser
 
+import pytest
+
 try:
     from django.apps import apps as django_apps
     from django.db import connection
@@ -67,10 +69,19 @@ class _Page(HTMLParser):
                 return
 
 
+if not _LIVE_DB:
+    # Visible, not silently absent: strict no-skip mode must notice the pages went untested.
+    @pytest.mark.skip(reason="page and panel tests need a migrated PostgreSQL Nautobot")
+    def test_pages_need_a_real_database():
+        pass
+
+
 if _LIVE_DB:
     from django.contrib.auth import get_user_model
     from django.contrib.contenttypes.models import ContentType
-    from django.test import Client, TestCase
+    from django.db import connection as db
+    from django.test import Client, TestCase, override_settings
+    from django.test.utils import CaptureQueriesContext
     from django.urls import resolve
     from nautobot.dcim.models import Device, DeviceType, Location, LocationType, Manufacturer
     from nautobot.extras.models import Role, Status
@@ -81,6 +92,7 @@ if _LIVE_DB:
         ensure_managed_custom_field,
     )
     from forward_nautobot.models import ForwardConnectionProfile
+    from forward_nautobot.views import forward_panel_context
 
     PAGES = ("", "status/", "diagnostics/", "configuration/", "slices/devices/")
     HEADING = "Managed by the Forward sync."
@@ -236,3 +248,41 @@ if _LIVE_DB:
                 self.assertIn("snap-bravo", html)
                 self.assertNotIn("snap-alpha", html)
                 self.assertNotIn("query_failed", html)
+
+        @override_settings(EXEMPT_VIEW_PERMISSIONS=["*"])
+        def test_anonymous_gets_no_profile_fact_even_when_views_are_exempt(self):
+            for obj in self.objects[True]:
+                html = self._html(Client(), obj)
+                self.assertIn(HEADING, html)
+                main = html.split('id="main-content"')[1]
+                for fact in ("snap-alpha", "snap-bravo", "query_failed", "alpha", "bravo"):
+                    self.assertNotIn(fact, main, fact)
+
+        def test_the_panel_reads_neither_passwords_nor_bundles(self):
+            _client("reader", (ForwardConnectionProfile, None))
+            user = get_user_model().objects.get(username="reader")
+            with CaptureQueriesContext(db) as captured:
+                context = forward_panel_context(user)
+            self.assertEqual([p["name"] for p in context["profiles"]], ["alpha", "bravo"])
+            sql = " ".join(query["sql"] for query in captured.captured_queries)
+            self.assertIn("last_snapshot_id", sql)
+            self.assertNotIn('forwardconnectionprofile"."password"', sql)
+            self.assertNotIn("last_support_bundle", sql)
+
+        def test_markup_in_profile_data_is_escaped(self):
+            name = '<script>alert("name")</script>'
+            failure = "<img src=x onerror=alert(1)>"
+            ForwardConnectionProfile.objects.filter(name="alpha").update(
+                name=name, last_failure=failure
+            )
+            client = _client(
+                "full", (Device, None), (Location, None), (ForwardConnectionProfile, None)
+            )
+            pages = ["/plugins/forward/status/", "/plugins/forward/configuration/"]
+            pages += [obj.get_absolute_url() for obj in self.objects[True]]
+            for url in pages:
+                html = client.get(url).content.decode()
+                self.assertNotIn(name, html, url)
+                self.assertNotIn(failure, html, url)
+                self.assertIn("&lt;script&gt;alert(", html, url)
+                self.assertIn("&lt;img src=x onerror=alert(1)&gt;", html, url)

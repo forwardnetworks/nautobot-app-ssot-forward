@@ -180,20 +180,24 @@ def _fixture_coverage_by_slug() -> dict[str, dict[str, object]]:
     return {str(entry["slug"]): dict(entry) for entry in fixture_coverage()}
 
 
-def _failure(record) -> str:
-    text = str(record.last_failure or "").strip()
+def _failure(value: str) -> str:
+    text = str(value or "").strip()
     return "" if text.lower() == "none" else text
+
+
+def _run_state(failure: str, last_run: str) -> tuple[str, str]:
+    """The state words and alert level for a profile's last recorded run."""
+    if failure:
+        return "Last run failed", "danger"
+    if last_run:
+        return "Last run succeeded", "success"
+    return "Not run yet", "secondary"
 
 
 def _profile_status(record: ForwardConnectionProfileRecord) -> dict[str, object]:
     """One profile's last recorded run, state first."""
-    failure = _failure(record)
-    if failure:
-        state, level = "Last run failed", "danger"
-    elif record.last_run_at:
-        state, level = "Last run succeeded", "success"
-    else:
-        state, level = "Not run yet", "secondary"
+    failure = _failure(record.last_failure)
+    state, level = _run_state(failure, record.last_run_at)
     return {
         "name": record.name,
         "is_default": record.is_default,
@@ -257,8 +261,6 @@ def _status_context(profiles: tuple[ForwardConnectionProfileRecord, ...]) -> dic
         "ready_count": sum(1 for item in statuses if item["ready"]),
         "last_snapshot": default.last_snapshot_id if default is not None else "",
         "delete_policy": default.effective_delete_policy if default is not None else "ignore",
-        "default_profile_name": default.name if default is not None else "",
-        "has_bundle": any(item["has_bundle"] for item in statuses),
     }
 
 
@@ -290,15 +292,26 @@ def forward_panel_context(user) -> dict[str, object]:
     """What the object panel may tell ``user`` about the sync profiles.
 
     Which profile synced an object is not stored, so these are profile facts and the
-    template labels them so.
+    template labels them so. Only the shown columns are read: no password, no bundle.
     """
-    if user is None or not user.has_perm(VIEW_PROFILE):
+    # Authentication first: EXEMPT_VIEW_PERMISSIONS gives anonymous users has_perm().
+    if user is None or not user.is_authenticated or not user.has_perm(VIEW_PROFILE):
         return {"can_view_profiles": False, "profiles": []}
-    profiles = _iter_persisted_profile_records(user)
-    return {
-        "can_view_profiles": True,
-        "profiles": [_profile_status(profile) for profile in profiles],
-    }
+    rows = ForwardConnectionProfile.objects.restrict(user, "view").values(
+        "name", "last_run_at", "last_failure", "last_snapshot_id"
+    )
+    profiles = []
+    for row in rows:
+        failure = _failure(row["last_failure"])
+        profiles.append(
+            {
+                "name": row["name"],
+                "state": _run_state(failure, row["last_run_at"])[0],
+                "failure": failure,
+                "snapshot": row["last_snapshot_id"],
+            }
+        )
+    return {"can_view_profiles": True, "profiles": profiles}
 
 
 class _ForwardView(LoginRequiredMixin, PermissionRequiredMixin, View):

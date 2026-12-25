@@ -37,6 +37,11 @@ The local release gate runs the complete required validation set:
 The non-live pytest gate runs with `FORWARD_STRICT_NO_SKIPS=1`; any skipped
 non-integration test fails the release gate.
 
+The page and panel tests (`tests/test_pages.py`) need a migrated PostgreSQL Nautobot, so run the
+gate with `NAUTOBOT_DB_*` and `NAUTOBOT_REDIS_HOST` pointing at one, for example the
+`development/` stack with its database and Redis ports published. Without it they skip, and the
+gate fails.
+
 ## Live Gate
 
 Live Forward tests are opt-in because they require customer-approved credentials

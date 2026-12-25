@@ -40,6 +40,9 @@ capture, with support for Forward async query execution.
 Local-only validation and publishing are intentional. No GitHub Actions or
 Dependabot automation runs for this repository.
 
+Device and Location pages show a Forward panel on objects the sync manages (`forward_managed`);
+users who may view connection profiles also see each profile's last snapshot and last failure.
+
 ## Supported Model Slices
 
 The following model slugs are currently in the shipped scope.

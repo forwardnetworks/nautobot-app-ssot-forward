@@ -37,6 +37,9 @@ forward_nautobot/
       queries/
 ```
 
+`template_content.py` adds a Forward panel to Device and Location pages for managed objects; it
+reads only the profile columns it shows, and only for authenticated users who may view them.
+
 ## Principles
 
 - Keep the repo as the system of record.
