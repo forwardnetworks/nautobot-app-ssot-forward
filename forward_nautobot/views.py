@@ -25,7 +25,7 @@ from .forms import (
     FORWARD_PROFILE_FORM_FIELDS,
     ForwardConnectionProfileForm,
 )
-from .integrations.forward.exceptions import ForwardConfigurationError
+from .integrations.forward.ports.forward_api import ForwardConfigurationError
 from .integrations.forward.ports.profile import (
     ForwardConnectionProfileRecord,
     ForwardPluginConfiguration,

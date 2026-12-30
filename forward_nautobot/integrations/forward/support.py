@@ -106,6 +106,18 @@ _SHARING_PROFILES: dict[str, dict[str, set[str]]] = {
 }
 
 
+def _redact_unlisted(value: Any) -> Any:
+    """Redact the bare values of a list under a key that is not on the allowlist.
+
+    Dicts inside it were already filtered key by key, so they stay.
+    """
+    if isinstance(value, (list, tuple)):
+        return type(value)(_redact_unlisted(item) for item in value)
+    if isinstance(value, dict):
+        return value
+    return _REDACTED_VALUE
+
+
 def redact_support_bundle_payload(
     value: Any,
     *,
@@ -125,11 +137,13 @@ def redact_support_bundle_payload(
                 continue
             if effective_allowlist and normalized_key not in effective_allowlist:
                 if isinstance(item, (dict, list, tuple)):
-                    redacted[key] = redact_support_bundle_payload(
-                        item,
-                        sharing_profile=sharing_profile,
-                        allowlist=effective_allowlist,
-                        denylist=effective_denylist,
+                    redacted[key] = _redact_unlisted(
+                        redact_support_bundle_payload(
+                            item,
+                            sharing_profile=sharing_profile,
+                            allowlist=effective_allowlist,
+                            denylist=effective_denylist,
+                        )
                     )
                 else:
                     redacted[key] = _REDACTED_VALUE

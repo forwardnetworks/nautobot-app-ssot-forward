@@ -1,6 +1,6 @@
 """The domain behaviour the sync adapters apply, handed to them by the composition root.
 
-An adapter may not import the domain. The source and target
+An adapter may not import the domain (ADR-2611230745 decision 4). The source and target
 adapters and the contrib writer receive this object instead, typed by the ``SyncPolicies``
 port: which model slices a run covers, how location names are keyed, the inline source of a
 bundled query, and the per-model delete decision with its audit record.

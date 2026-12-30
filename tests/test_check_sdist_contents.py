@@ -46,9 +46,9 @@ def test_package_and_metadata_only_passes(tmp_path):
 
 
 def test_a_file_outside_the_package_fails(tmp_path):
-    problems = check.sdist_problems(_sdist(tmp_path, (*GOOD, "tests/test_x.py", ".github/x.yml")))
+    problems = check.sdist_problems(_sdist(tmp_path, (*GOOD, "tests/test_x.py", ".ci/x.yml")))
     assert "unexpected file: tests/test_x.py" in problems
-    assert "unexpected file: .github/x.yml" in problems
+    assert "unexpected file: .ci/x.yml" in problems
 
 
 def test_a_second_root_fails(tmp_path):

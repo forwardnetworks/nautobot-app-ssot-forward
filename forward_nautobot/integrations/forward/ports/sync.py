@@ -3,7 +3,7 @@
 ``adapters.ForwardSourceAdapter`` and ``adapters.NautobotTargetAdapter`` implement the stores;
 ``contrib_sync`` implements the writer. Ports re-export types, exceptions and
 constants only; the domain behaviour the adapters apply reaches them as a ``SyncPolicies``
-object from the composition root.
+object from the composition root (ADR-2611230745 decision 4).
 """
 
 from __future__ import annotations

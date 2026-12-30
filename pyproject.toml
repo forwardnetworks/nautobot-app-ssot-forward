@@ -1,12 +1,14 @@
 [tool.poetry]
 name = "nautobot-app-ssot-forward"
-version = "26.12.2"
+version = "26.12.3"
 description = "Forward Labs Integration for Nautobot — Forward Networks SSoT app"
 authors = ["Forward Networks"]
 license = "MIT"
 readme = "README.md"
 packages = [{ include = "forward_nautobot" }]
 include = [
+    { path = "forward_nautobot/_build.json", format = ["sdist", "wheel"] },
+    { path = "build_backend.py", format = ["sdist"] },
     { path = "forward_nautobot/integrations/forward/queries/*.nqe", format = ["sdist", "wheel"] },
     { path = "forward_nautobot/integrations/forward/queries/README.md", format = ["sdist", "wheel"] },
     { path = "forward_nautobot/fixtures/*.json", format = ["sdist", "wheel"] },
@@ -23,7 +25,7 @@ cryptography = ">=41,<51"
 # Pinned exactly: forward-sdk is pre-1.0 and its surface is still moving.
 # Relax to a range once it reaches a stable major.
 forward-sdk = "==26.12.0"
-nautobot = ">=3.2,<3.4"
+nautobot = ">=3.3,<3.4"
 nautobot-ssot = ">=4.4,<5.0"
 
 [tool.poetry.group.dev.dependencies]
@@ -60,4 +62,5 @@ ignore = [
 
 [build-system]
 requires = ["poetry-core>=1.9.0"]
-build-backend = "poetry.core.masonry.api"
+build-backend = "build_backend"
+backend-path = ["."]

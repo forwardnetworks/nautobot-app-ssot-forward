@@ -16,3 +16,4 @@ htmlcov/
 .sensitive-patterns.local.txt
 .env
 .env.*
+forward_nautobot/_build.json

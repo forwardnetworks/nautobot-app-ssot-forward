@@ -221,3 +221,45 @@ def test_a_full_run_removes_as_before(monkeypatch):
     assert plan.write_plan.delta_mode is False
     assert captured["allow_delete"] is True
     assert not plan.diff_detail.get("removal_hold")
+
+
+def test_a_failed_write_is_recorded_on_the_profile(monkeypatch):
+    """A run that fails while writing must not leave the profile saying it succeeded."""
+    import forward_nautobot.integrations.forward.contrib_sync as contrib_module
+
+    jobs = _jobs()
+    _wire(monkeypatch, jobs, _profile("ignore"), {})
+    saved: list = []
+
+    def _boom(**_kwargs):
+        raise RuntimeError("write exploded")
+
+    monkeypatch.setattr(jobs, "_save_profile_record", saved.append)
+    monkeypatch.setattr(contrib_module, "run_contrib_full_sync", _boom)
+
+    with pytest.raises(RuntimeError, match="write exploded"):
+        _run(jobs)
+
+    assert saved, "the failure must be recorded"
+    assert "write exploded" in saved[-1].last_failure
+    assert saved[-1].last_snapshot_id == "snap-1"
+
+
+def test_a_failing_failure_record_does_not_replace_the_sync_error(monkeypatch):
+    """The operator must see why the sync failed even if recording that also fails."""
+    import forward_nautobot.integrations.forward.contrib_sync as contrib_module
+
+    jobs = _jobs()
+    _wire(monkeypatch, jobs, _profile("ignore"), {})
+
+    def _boom(**_kwargs):
+        raise RuntimeError("write exploded")
+
+    def _save_fails(_record):
+        raise OSError("database went away")
+
+    monkeypatch.setattr(jobs, "_save_profile_record", _save_fails)
+    monkeypatch.setattr(contrib_module, "run_contrib_full_sync", _boom)
+
+    with pytest.raises(RuntimeError, match="write exploded"):
+        _run(jobs)

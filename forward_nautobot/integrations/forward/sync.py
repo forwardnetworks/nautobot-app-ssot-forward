@@ -9,6 +9,7 @@ override recorder) arrives through ``deps``.
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
@@ -23,6 +24,8 @@ from .ports.sync import IngestionOptions, SyncDeps
 from .profile import SYNC_MODES, WRITE_DEFAULT_FIELD_NAMES, ForwardConnectionProfileRecord
 from .query_publishing import publish_bundled_queries
 from .support import build_support_bundle_pair, classify_failure
+
+logger = logging.getLogger(__name__)
 
 
 def _split_csv(value):
@@ -157,6 +160,42 @@ def record_applied_overrides(profile, plan, write_execution, *, recorder) -> Non
     )
 
 
+def _record_run_failure(request, client, exc, *, dryrun: bool, deps: SyncDeps) -> None:
+    """Leave a failure trace on the profile, without advancing its snapshot baseline."""
+    if dryrun or request.connection_profile is None:
+        return
+    try:
+        # The exception already carries the failing slice + Forward query
+        # (planner._slice_fetch_error); append a compact API-usage tail so the
+        # operator sees whether throttling/retries contributed. Never let
+        # telemetry access crash the failure-recording path itself.
+        usage_note = ""
+        try:
+            # Reading ``counters`` builds the SDK client. If building it was
+            # what failed, building it again raises here and would replace the
+            # original error and skip recording the failure at all.
+            counters = getattr(client, "counters", None)
+            if counters is not None:
+                usage = counters.as_dict()
+                usage_note = (
+                    f" [api: {usage['nqe_query_calls']} nqe, {usage['http_retries']} retries, "
+                    f"{usage['http_429']} 429s]"
+                )
+        except Exception:  # noqa: BLE001 - telemetry must never mask the real failure
+            usage_note = ""
+        explanation = explain_failure(exc).one_line()
+        deps.save_profile(
+            request.connection_profile.with_run_history(
+                last_run_at=datetime.now().isoformat(timespec="seconds"),
+                last_failure=(
+                    f"error: {type(exc).__name__}: {exc}"[:440] + usage_note + f" [{explanation}]"
+                ),
+            )
+        )
+    except Exception:  # noqa: BLE001 - the caller is about to raise the real failure
+        logger.exception("Could not record the failed Forward sync on its connection profile")
+
+
 def run_ingestion(
     request: Any, *, dryrun: bool, options: IngestionOptions, deps: SyncDeps
 ) -> tuple[dict, Any, dict]:
@@ -210,132 +249,110 @@ def run_ingestion(
         # profile so the operator does not see a stale "last success". Record it
         # without advancing last_snapshot_id, then re-raise so SSoT marks the job
         # failed.
-        if not dryrun and request.connection_profile is not None:
-            # The exception already carries the failing slice + Forward query
-            # (planner._slice_fetch_error); append a compact API-usage tail so the
-            # operator sees whether throttling/retries contributed. Never let
-            # telemetry access crash the failure-recording path itself.
-            usage_note = ""
-            try:
-                # Reading ``counters`` builds the SDK client. If building it was
-                # what failed, building it again raises here and would replace the
-                # original error and skip recording the failure at all.
-                counters = getattr(client, "counters", None)
-                if counters is not None:
-                    usage = counters.as_dict()
-                    usage_note = (
-                        f" [api: {usage['nqe_query_calls']} nqe, {usage['http_retries']} retries, "
-                        f"{usage['http_429']} 429s]"
-                    )
-            except Exception:  # noqa: BLE001 - telemetry must never mask the real failure
-                usage_note = ""
-            explanation = explain_failure(exc).one_line()
-            failed = request.connection_profile.with_run_history(
-                last_run_at=datetime.now().isoformat(timespec="seconds"),
-                last_failure=(
-                    f"error: {type(exc).__name__}: {exc}"[:440] + usage_note + f" [{explanation}]"
-                ),
-            )
-            deps.save_profile(failed)
+        _record_run_failure(request, client, exc, dryrun=dryrun, deps=deps)
         raise
-    write_execution: dict = {}
-    profile = request.connection_profile
-    override_reason = options.delete_override_reason
-    controls = DeleteControls(
-        override=bool(override_reason),
-        override_reason=override_reason,
-        user=options.acting_user,
-    )
-    deletes_requested = getattr(profile, "effective_delete_policy", "ignore") == "delete"
-    # A diff carries only changed rows while contrib reconciles whole tables, so a
-    # run whose network source came from nqe-diffs holds every removal (#18). One
-    # contrib model is built from several slices, so the hold is per run.
-    diff_sourced = bool(plan.write_plan.delta_mode)
-    if deletes_requested and diff_sourced:
-        plan.diff_detail["removal_hold"] = "diff_sourced"
-    allow_delete = (
-        deletes_requested
-        and not diff_sourced
-        and not request.filtered_scope
-        and bool(plan.diff_detail.get("destructive_reconciliation_enabled", True))
-    )
-    if not dryrun and request.network_enabled:
-        # Write through nautobot-ssot contrib CRUD across the network model set.
-        # Deletes are opt-in via the profile's delete_policy, gated per model
-        # (zero-rows / fraction) by the governor and by managed-object
-        # ownership, and an operator can force past a governance block with a
-        # recorded override reason.
-        source_records = {
-            slug: [dict(rec.fields) for rec in recs.values()]
-            for slug, recs in plan.source.records.items()
-        }
-        try:
-            network_summaries = deps.contrib.run_contrib_full_sync(
-                source_records=source_records,
-                profile=profile,
-                dryrun=False,
-                client=client,
-                network_id=str(request.connection.network_id or ""),
-                snapshot_id=plan.diff_detail.get("current_snapshot_id"),
-                include_cloud=False,
-                include_cables=deps.include_cables(),
-                allow_delete=allow_delete,
-                filtered_scope=request.filtered_scope,
-                delete_controls=controls,
-            )
-        except Exception as exc:
-            # The core sync can have applied deletes under an override before a
-            # later domain failed. Keep the audit row for what already happened.
-            deps.record_overrides(
-                profile, plan, {"summaries": getattr(exc, "partial_summaries", None) or {}}
-            )
-            raise
-        write_execution = {"engine": "contrib", "summaries": network_summaries}
-
-    if cloud_plan is not None:
-        if "summaries" not in write_execution:
-            if write_execution:
-                write_execution = {
-                    "engine": "mixed",
-                    "summaries": {"network": write_execution},
-                }
-            else:
-                write_execution = {"engine": "contrib", "summaries": {}}
-        if cloud_plan.should_sync:
-            cloud_summary = deps.contrib.run_contrib_cloud_sync(
-                account_rows=[dict(row) for row in cloud_plan.account_rows],
-                network_rows=[dict(row) for row in cloud_plan.network_rows],
-                service_rows=[dict(row) for row in cloud_plan.service_rows],
-                dryrun=dryrun,
-                # Cloud target ownership is not broad enough for safe removal yet.
-                # NQE deletion deltas remain reported but never applied.
-                allow_delete=False,
-                delete_controls=controls,
-            )
-            write_execution["summaries"]["cloud"] = cloud_summary
-            for source_key, target_key in (
-                ("create", "create"),
-                ("update", "update"),
-                ("no-change", "no-change"),
-                ("delete", "deleted"),
-            ):
-                value = cloud_summary.get(source_key, 0)
-                if isinstance(value, int):
-                    plan.diff_summary[target_key] = plan.diff_summary.get(target_key, 0) + value
-                    plan.write_plan.summary[target_key] = (
-                        plan.write_plan.summary.get(target_key, 0) + value
-                    )
-        else:
-            write_execution["summaries"]["cloud"] = {
-                "skipped": (
-                    "no selected cloud accounts"
-                    if cloud_plan.as_dict().get("scope_empty")
-                    else "no relevant cloud changes"
-                )
+    try:
+        write_execution: dict = {}
+        profile = request.connection_profile
+        override_reason = options.delete_override_reason
+        controls = DeleteControls(
+            override=bool(override_reason),
+            override_reason=override_reason,
+            user=options.acting_user,
+        )
+        deletes_requested = getattr(profile, "effective_delete_policy", "ignore") == "delete"
+        # A diff carries only changed rows while contrib reconciles whole tables, so a
+        # run whose network source came from nqe-diffs holds every removal (#18). One
+        # contrib model is built from several slices, so the hold is per run.
+        diff_sourced = bool(plan.write_plan.delta_mode)
+        if deletes_requested and diff_sourced:
+            plan.diff_detail["removal_hold"] = "diff_sourced"
+        allow_delete = (
+            deletes_requested
+            and not diff_sourced
+            and not request.filtered_scope
+            and bool(plan.diff_detail.get("destructive_reconciliation_enabled", True))
+        )
+        if not dryrun and request.network_enabled:
+            # Write through nautobot-ssot contrib CRUD across the network model set.
+            # Deletes are opt-in via the profile's delete_policy, gated per model
+            # (zero-rows / fraction) by the governor and by managed-object
+            # ownership, and an operator can force past a governance block with a
+            # recorded override reason.
+            source_records = {
+                slug: [dict(rec.fields) for rec in recs.values()]
+                for slug, recs in plan.source.records.items()
             }
+            try:
+                network_summaries = deps.contrib.run_contrib_full_sync(
+                    source_records=source_records,
+                    profile=profile,
+                    dryrun=False,
+                    client=client,
+                    network_id=str(request.connection.network_id or ""),
+                    snapshot_id=plan.diff_detail.get("current_snapshot_id"),
+                    include_cloud=False,
+                    include_cables=deps.include_cables(),
+                    allow_delete=allow_delete,
+                    filtered_scope=request.filtered_scope,
+                    delete_controls=controls,
+                )
+            except Exception as exc:
+                # The core sync can have applied deletes under an override before a
+                # later domain failed. Keep the audit row for what already happened.
+                deps.record_overrides(
+                    profile, plan, {"summaries": getattr(exc, "partial_summaries", None) or {}}
+                )
+                raise
+            write_execution = {"engine": "contrib", "summaries": network_summaries}
 
-    if not dryrun and write_execution:
-        deps.record_overrides(profile, plan, write_execution)
+        if cloud_plan is not None:
+            if "summaries" not in write_execution:
+                if write_execution:
+                    write_execution = {
+                        "engine": "mixed",
+                        "summaries": {"network": write_execution},
+                    }
+                else:
+                    write_execution = {"engine": "contrib", "summaries": {}}
+            if cloud_plan.should_sync:
+                cloud_summary = deps.contrib.run_contrib_cloud_sync(
+                    account_rows=[dict(row) for row in cloud_plan.account_rows],
+                    network_rows=[dict(row) for row in cloud_plan.network_rows],
+                    service_rows=[dict(row) for row in cloud_plan.service_rows],
+                    dryrun=dryrun,
+                    # Cloud target ownership is not broad enough for safe removal yet.
+                    # NQE deletion deltas remain reported but never applied.
+                    allow_delete=False,
+                    delete_controls=controls,
+                )
+                write_execution["summaries"]["cloud"] = cloud_summary
+                for source_key, target_key in (
+                    ("create", "create"),
+                    ("update", "update"),
+                    ("no-change", "no-change"),
+                    ("delete", "deleted"),
+                ):
+                    value = cloud_summary.get(source_key, 0)
+                    if isinstance(value, int):
+                        plan.diff_summary[target_key] = plan.diff_summary.get(target_key, 0) + value
+                        plan.write_plan.summary[target_key] = (
+                            plan.write_plan.summary.get(target_key, 0) + value
+                        )
+            else:
+                write_execution["summaries"]["cloud"] = {
+                    "skipped": (
+                        "no selected cloud accounts"
+                        if cloud_plan.as_dict().get("scope_empty")
+                        else "no relevant cloud changes"
+                    )
+                }
+
+        if not dryrun and write_execution:
+            deps.record_overrides(profile, plan, write_execution)
+    except Exception as exc:
+        _record_run_failure(request, client, exc, dryrun=dryrun, deps=deps)
+        raise
 
     failure_classification = (
         "clean"

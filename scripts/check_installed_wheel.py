@@ -13,7 +13,9 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 COMPOSE_FILE = REPO_ROOT / "development/docker-compose.wheel.yml"
-SUPPORTED_NAUTOBOT_VERSIONS = ("3.2.11", "3.3.0")
+SUPPORTED_NAUTOBOT_VERSIONS = (
+    (REPO_ROOT / "NAUTOBOT_VERSION").read_text(encoding="utf-8").strip(),
+)
 
 
 def _default_wheel_path() -> Path:

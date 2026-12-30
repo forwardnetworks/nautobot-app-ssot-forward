@@ -2,7 +2,7 @@
 
 ## Goal
 
-Build a Nautobot 3.2/3.3 SSoT integration that syncs Forward Networks data into Nautobot through the
+Build a Nautobot 3.3 SSoT integration that syncs Forward Networks data into Nautobot through the
 `nautobot-ssot` framework:
 
 - Forward API client boundary

@@ -8,7 +8,8 @@ from pathlib import Path
 from zipfile import ZipFile
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-# Read from the source tree, never imported: a release check must not execute package code.
+# Read from the source tree, never imported: the release job runs this script while the
+# registry push credential is mounted, so it must not execute package code.
 QUERY_DIR = REPO_ROOT / "forward_nautobot" / "integrations" / "forward" / "queries"
 QUERY_FILENAMES: tuple[str, ...] = tuple(sorted(path.name for path in QUERY_DIR.glob("*.nqe")))
 

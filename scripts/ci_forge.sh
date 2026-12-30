@@ -55,6 +55,12 @@ have=$($PY -c 'import nautobot; print(nautobot.__version__)')
 echo "nautobot=$have (want $want) sha=$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 step nautobot-version test "$have" = "$want"
 $PY -m pip list 2>/dev/null | grep -iE '^(nautobot|nautobot-ssot|forward-sdk|diffsync|django) ' || true
+# The image must carry exactly the forward-sdk pyproject pins; otherwise the suite proves the
+# wrong SDK.
+sdk_pin=$($PY -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["tool"]["poetry"]["dependencies"]["forward-sdk"].lstrip("="))')
+sdk_have=$($PY -c 'import importlib.metadata as m; print(m.version("forward-sdk"))')
+echo "forward-sdk=$sdk_have (pinned $sdk_pin)"
+step forward-sdk-pin test "$sdk_have" = "$sdk_pin"
 
 # Repo gates that need no database.
 step sensitive-content $PY scripts/check_sensitive_content.py --all-history
@@ -85,6 +91,7 @@ rm -rf dist
 # No isolation: the CI fence has no PyPI, so the backend (poetry-core) comes from the image.
 step build $PY -m build --no-isolation
 step wheel-contents $PY scripts/check_wheel_contents.py
+step sdist-contents $PY scripts/check_sdist_contents.py
 step twine-check sh -c "$PY -m twine check dist/*"
 
 # Source-absent acceptance: install only the built wheel into its own directory, then run the

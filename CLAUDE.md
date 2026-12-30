@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 `nautobot-app-ssot-forward` (package `forward_nautobot`, distribution `nautobot-app-ssot-forward`)
-is a Nautobot 3.2/3.3 app that syncs Forward Networks inventory, IPAM, and cloud data into Nautobot
+is a Nautobot 3.3 app that syncs Forward Networks inventory, IPAM, and cloud data into Nautobot
 through the `nautobot-ssot` framework. Read `ARCHITECTURE.md` before changing code; `AGENTS.md`
 holds the repo's own agent rules and `docs/00_Project_Knowledge/validation-matrix.md` maps a change
 type to the smallest gate that proves it.
@@ -33,7 +33,7 @@ Tests that need a real database (contrib sync, REST API, crypto) skip without a 
 Run those in the container stack:
 
 ```bash
-export NAUTOBOT_VERSION=3.3.0   # or 3.2.11; both are supported lines
+export NAUTOBOT_VERSION=$(cat NAUTOBOT_VERSION)
 docker compose -p fwdnautobot -f development/docker-compose.yml up -d --build
 docker compose -p fwdnautobot -f development/docker-compose.yml \
   exec -T nautobot python -m pytest tests/ -q -p no:django

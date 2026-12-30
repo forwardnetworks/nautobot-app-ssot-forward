@@ -18,6 +18,7 @@ from .fixture_support import fixture_coverage, fixture_path, fixture_payload, se
 from .integrations.datum.flag import SETTING as DATUM_EXPORT_SETTING
 from .integrations.datum.flag import datum_export_dir, datum_export_enabled
 from .integrations.forward.client import ForwardClient
+from .integrations.forward.managed import is_managed
 from .models import (
     ForwardConnectionProfile,
     ForwardDeleteOverride,
@@ -28,6 +29,7 @@ from .models import (
 )
 
 __all__ = [
+    "is_managed",
     "DATUM_EXPORT_SETTING",
     "datum_export_dir",
     "datum_export_enabled",

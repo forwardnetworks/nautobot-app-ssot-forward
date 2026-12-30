@@ -30,6 +30,7 @@ PRIMARY_ADAPTERS = (
     "forward_nautobot/integrations/forward/jobs.py",
     "forward_nautobot/integrations/datum/jobs.py",
     "forward_nautobot/views.py",
+    "forward_nautobot/template_content.py",
     "forward_nautobot/forms.py",
     "forward_nautobot/urls.py",
     "forward_nautobot/navigation.py",
@@ -552,7 +553,7 @@ def _port_offenders(
 
 
 def test_ports_re_export_only_classes_and_constants():
-    # A port is a contract, not a barrel. It re-exports only types,
+    # ADR-2611230745 decision 4: a port is a contract, not a barrel. It re-exports only types,
     # exceptions and constants; behaviour reaches adapters by injection or through use cases.
     # A function, a module or an alias re-exported here would clear a boundary violation
     # without changing a dependency.

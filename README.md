@@ -7,7 +7,7 @@
 
 # Forward Labs Integration for Nautobot
 
-**Forward Labs Integration for Nautobot** is a Nautobot 3.2/3.3 app that syncs Forward Networks
+**Forward Labs Integration for Nautobot** is a Nautobot 3.3 app that syncs Forward Networks
 inventory, IPAM, and cloud data into Nautobot through `nautobot-ssot`.
 
 It uses an SSoT job for run history, dry-run semantics, and support-bundle
@@ -17,7 +17,7 @@ capture, with support for Forward async query execution.
 
 | Plugin | Nautobot | nautobot-ssot | Forward | Status |
 | --- | --- | --- | --- | --- |
-| `26.12.2` | `3.2.11`, `3.3.0` | `4.4` - `<5.0` | `26.6+` for async execution and NQE diffs | Current |
+| `26.12.3` | `3.3.0` | `4.4` - `<5.0` | `26.6+` for async execution and NQE diffs | Current |
 
 ## Overview
 
@@ -270,8 +270,8 @@ Unit and integration testing commands:
 
 ```bash
 python -m pytest -q -m "not integration"
-NAUTOBOT_VERSION=3.2.11 docker compose -f development/docker-compose.yml up -d --build
-NAUTOBOT_VERSION=3.3.0 docker compose -f development/docker-compose.yml up -d --build
+NAUTOBOT_VERSION=$(cat NAUTOBOT_VERSION) docker compose -f development/docker-compose.yml up -d --build
+NAUTOBOT_VERSION=$(cat NAUTOBOT_VERSION) docker compose -f development/docker-compose.yml up -d --build
 python -m pytest -q -m integration
 ```
 

@@ -15,7 +15,9 @@ import sys
 import tarfile
 from pathlib import Path
 
-ALLOWED_TOP_LEVEL_FILES = frozenset({"PKG-INFO", "pyproject.toml", "README.md", "LICENSE"})
+ALLOWED_TOP_LEVEL_FILES = frozenset(
+    {"PKG-INFO", "pyproject.toml", "build_backend.py", "README.md", "LICENSE"}
+)
 PACKAGE_DIR = "forward_nautobot"
 REQUIRED = ("PKG-INFO", "pyproject.toml", f"{PACKAGE_DIR}/__init__.py")
 

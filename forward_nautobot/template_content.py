@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from nautobot.apps.ui import Panel, SectionChoices, TemplateExtension
 
-from .integrations.forward.managed import is_managed
+from .composition_root import is_managed
 from .views import forward_panel_context
 
 
